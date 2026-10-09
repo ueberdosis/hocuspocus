@@ -147,6 +147,8 @@ export class ClientConnection<Context = any> {
 		);
 	}
 
+	private readonly socketClosedCallbacks: Array<() => void> = [];
+
 	/**
 	 * Handle WebSocket close event. Call this from your integration
 	 * when the WebSocket connection closes.
@@ -154,6 +156,40 @@ export class ClientConnection<Context = any> {
 	handleClose(event?: CloseEvent) {
 		this.close(event);
 		clearInterval(this.pingInterval);
+		this.notifySocketClosed();
+	}
+
+	/**
+	 * Set a callback that runs once the socket is closed or torn down.
+	 */
+	public onSocketClosed(callback: () => void): ClientConnection {
+		this.socketClosedCallbacks.push(callback);
+
+		return this;
+	}
+
+	private notifySocketClosed() {
+		const callbacks = this.socketClosedCallbacks.splice(0);
+		for (const callback of callbacks) {
+			callback();
+		}
+	}
+
+	/**
+	 * Whether a document on this socket has no `Connection` yet: it is still
+	 * in `onConnect` / `onAuthenticate`, or waiting for its document to load.
+	 */
+	public hasPendingDocuments(): boolean {
+		return Object.keys(this.hookPayloads).some(
+			(rawKey) => !this.documentConnections[rawKey],
+		);
+	}
+
+	/**
+	 * Tear down the connection and close the underlying socket.
+	 */
+	public forceClose(event: CloseEvent = ResetConnection) {
+		this.terminate(event);
 	}
 
 	private close(event?: CloseEvent) {
@@ -196,6 +232,7 @@ export class ClientConnection<Context = any> {
 		}
 
 		clearInterval(this.pingInterval);
+		this.notifySocketClosed();
 	}
 
 	/**
