@@ -688,11 +688,13 @@ export class Redis implements Extension {
 	 * only counts the subscribers of the node it runs on, so with Redis Cluster
 	 * a count of one does not rule out peers on other nodes. While our own
 	 * subscriber is disconnected, it is missing from the count, so a count of
-	 * one can be a peer.
+	 * one can be a peer. Without a ready publisher, the query would only wait
+	 * in the offline queue.
 	 */
 	private async canSkipDisconnectDelay(documentName: string) {
 		return (
 			!this.pub.isCluster &&
+			this.pub.status === "ready" &&
 			this.sub.status === "ready" &&
 			!(await this.hasOtherSubscribers(documentName))
 		);
@@ -948,12 +950,6 @@ export class Redis implements Extension {
 				this.pendingAfterStoreDocumentResolves.delete(documentName);
 			}
 
-			// The delay only gives other instances time to sync with us before we
-			// unsubscribe; without any, it would only add latency.
-			if (await this.canSkipDisconnectDelay(documentName)) {
-				return;
-			}
-
 			let resolveFunction: () => void = () => {};
 			const delayedPromise = new Promise<void>((resolve) => {
 				resolveFunction = resolve;
@@ -967,6 +963,24 @@ export class Redis implements Extension {
 			this.pendingAfterStoreDocumentResolves.set(documentName, {
 				timeout,
 				resolve: resolveFunction,
+			});
+
+			// The delay only gives other instances time to sync with us before we
+			// unsubscribe; without any, it would only add latency. The check runs
+			// alongside the delay, so a slow Redis cannot make the wait longer.
+			this.canSkipDisconnectDelay(documentName).then((skip) => {
+				if (!skip) {
+					return;
+				}
+
+				clearTimeout(timeout);
+				if (
+					this.pendingAfterStoreDocumentResolves.get(documentName)?.timeout ===
+					timeout
+				) {
+					this.pendingAfterStoreDocumentResolves.delete(documentName);
+				}
+				resolveFunction();
 			});
 
 			await delayedPromise;
@@ -1085,14 +1099,18 @@ export class Redis implements Extension {
 	 * subscribed to the document.
 	 */
 	async beforeUnloadDocument(data: beforeUnloadDocumentPayload) {
-		if (await this.canSkipDisconnectDelay(data.documentName)) {
-			return;
-		}
-
 		return new Promise<void>((resolve) => {
-			setTimeout(() => {
+			const timeout = setTimeout(() => {
 				resolve();
 			}, this.configuration.disconnectDelay);
+
+			// Runs alongside the delay, so a slow Redis cannot make it longer.
+			this.canSkipDisconnectDelay(data.documentName).then((skip) => {
+				if (skip) {
+					clearTimeout(timeout);
+					resolve();
+				}
+			});
 		});
 	}
 

@@ -27,19 +27,25 @@ test("an instance that is still loading does not end another instance's initial 
 		return publish(channel, message);
 	};
 
-	// An instance that is subscribed but still reading storage.
+	// An instance that is subscribed but still reading storage. The Redis
+	// extension subscribes in its own onLoadDocument, which runs before this one.
 	let finishLoading: () => void = () => {};
 	const storageRead = new Promise<void>((resolve) => {
 		finishLoading = resolve;
 	});
+	let startedLoading: () => void = () => {};
+	const subscribed = new Promise<void>((resolve) => {
+		startedLoading = resolve;
+	});
 	const loadingServer = await newHocuspocus(t, {
 		extensions: [new Redis({ ...redisConnectionSettings, prefix })],
 		async onLoadDocument() {
+			startedLoading();
 			await storageRead;
 		},
 	});
 	const loading = loadingServer.openDirectConnection("doc");
-	await sleep(100);
+	await subscribed;
 
 	const server = await newHocuspocus(t, {
 		extensions: [new Redis({ ...redisConnectionSettings, prefix })],

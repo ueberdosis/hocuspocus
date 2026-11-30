@@ -68,6 +68,33 @@ test("keeps the delay while this instance's subscriber is disconnected", async (
 	t.true(Date.now() - start >= disconnectDelay);
 });
 
+test("does not wait longer than the delay when the subscriber count does not answer", async (t) => {
+	const shortDelay = 500;
+	const redis = new Redis({
+		...redisConnectionSettings,
+		prefix: `extension-redis/disconnectDelay-hanging-${crypto.randomUUID()}`,
+		disconnectDelay: shortDelay,
+	});
+	const server = await newHocuspocus(t, { extensions: [redis] });
+
+	const direct = await server.openDirectConnection("hanging-doc");
+	await direct.transact((doc) => {
+		doc.getMap("config").set("foo", "bar");
+	});
+
+	// A PUBSUB NUMSUB that never returns, e.g. queued while Redis reconnects.
+	(redis.pub as any).pubsub = () => new Promise(() => {});
+
+	const start = Date.now();
+	await direct.disconnect();
+	await retryableAssertion(t, (tt) => {
+		tt.false(server.documents.has("hanging-doc"));
+	});
+
+	// One delay for the store and one for the unload, as without the check.
+	t.true(Date.now() - start < 2 * shortDelay + 1000);
+});
+
 test("delays a direct connection until another instance that has the document syncs", async (t) => {
 	const prefix = `extension-redis/disconnectDelay-peer-${crypto.randomUUID()}`;
 	const server = await newRedisServer(t, prefix);
