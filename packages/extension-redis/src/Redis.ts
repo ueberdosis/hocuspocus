@@ -12,6 +12,7 @@ import type {
 	onAwarenessUpdatePayload,
 	onChangePayload,
 	onConfigurePayload,
+	onLoadDocumentPayload,
 	onStoreDocumentPayload,
 	RedisTransactionOrigin,
 } from "@hocuspocus/server";
@@ -86,6 +87,11 @@ export interface Configuration {
 	/**
 	 * A delay before onDisconnect is executed. This allows last minute updates'
 	 * sync messages to be received by the subscription before it's closed.
+	 *
+	 * The delay is skipped when no other instance is subscribed to the
+	 * document, as there is nobody left to sync with. With Redis Cluster the
+	 * delay always applies: a node only counts its own subscribers, so peers
+	 * subscribed through other nodes cannot be ruled out.
 	 */
 	disconnectDelay: number;
 	/**
@@ -540,40 +546,74 @@ export class Redis implements Extension {
 	}
 
 	/**
-	 * Once a document is loaded, subscribe to the channel in Redis.
+	 * Subscribe to the document's channel before the document is read from
+	 * storage. This extension's priority runs it ahead of persistence extensions.
+	 *
+	 * An instance that skips `disconnectDelay` checks for other subscribers only
+	 * after its store has finished. So either it sees us and waits for us to
+	 * sync, or we subscribed after its store, and the storage read that follows
+	 * already contains its changes. Subscribing after the read would leave a
+	 * window in which neither happens and the change never reaches us.
+	 */
+	async onLoadDocument({ documentName, document }: onLoadDocumentPayload) {
+		// Track the document locally right away so `handleIncomingMessage` can
+		// apply inbound messages to it even before Hocuspocus has finished
+		// loading it (it only lands in `instance.documents` once loading is
+		// done). Yjs merges what arrives now with the state read from storage.
+		this.documents.set(documentName, document);
+
+		// The server destroys the document when it is unloaded, and also when a
+		// later onLoadDocument hook fails, in which case afterUnloadDocument does
+		// not run.
+		document.on("destroy", () => {
+			this.releaseDocument(documentName, document);
+		});
+
+		try {
+			// Replies to the SyncStep1 we publish in afterLoadDocument are addressed
+			// to this instance's reply channel, so that subscription has to be live
+			// first. Retries if an earlier SUBSCRIBE rejected while Redis was down.
+			await this.awaitReplySubscription();
+
+			await this.subscribeToDocument(documentName);
+		} catch (error) {
+			this.releaseDocument(documentName, document);
+			throw error;
+		}
+	}
+
+	/**
+	 * Once the document is loaded, exchange state with other instances.
 	 */
 	public async afterLoadDocument({
 		documentName,
 		document,
 	}: afterLoadDocumentPayload) {
-		// Track the document locally right away so `handleIncomingMessage` can
-		// apply inbound messages to it even before Hocuspocus has finished
-		// loading it (it only lands in `instance.documents` after this hook
-		// resolves). Without this, the SyncStep2 reply we request below would be
-		// dropped while we wait for it.
-		this.documents.set(documentName, document);
-
 		try {
-			// Replies to the SyncStep1 we are about to publish are addressed to
-			// this instance's reply channel, so that subscription has to be live
-			// first. Retries if an earlier SUBSCRIBE rejected while Redis was down.
-			await this.awaitReplySubscription();
-
-			// On document creation the node will connect to pub and sub channels
-			// for the document.
-			await this.subscribeToDocument(documentName);
-
 			await this.syncInitialStateFromPeers(documentName, document);
 		} catch (error) {
-			// Loading failed: stop tracking the document so future messages aren't
-			// applied to a doc that never finished loading, release any pending
-			// wait, and best-effort unsubscribe (afterUnloadDocument does not run
-			// for a load that never completed).
-			this.documents.delete(documentName);
-			this.pendingInitialSyncResolves.delete(documentName);
-			this.sub.unsubscribe(this.subKey(documentName), () => {});
+			this.releaseDocument(documentName, document);
 			throw error;
 		}
+	}
+
+	/**
+	 * Stop tracking a document and unsubscribe from its channel, unless a newer
+	 * load of the same name has replaced it in the meantime.
+	 */
+	private releaseDocument(documentName: string, document: Document) {
+		if (this.documents.get(documentName) !== document) {
+			return;
+		}
+
+		this.resolveInitialSync(documentName);
+		this.documents.delete(documentName);
+		this.cancelPendingPublish(documentName);
+		this.sub.unsubscribe(this.subKey(documentName), (error: any) => {
+			if (error) {
+				console.error(error);
+			}
+		});
 	}
 
 	/**
@@ -641,6 +681,23 @@ export class Redis implements Extension {
 			// still bounds the wait.
 			return true;
 		}
+	}
+
+	/**
+	 * Whether `disconnectDelay` can be skipped for a document. `PUBSUB NUMSUB`
+	 * only counts the subscribers of the node it runs on, so with Redis Cluster
+	 * a count of one does not rule out peers on other nodes. While our own
+	 * subscriber is disconnected, it is missing from the count, so a count of
+	 * one can be a peer. Without a ready publisher, the query would only wait
+	 * in the offline queue.
+	 */
+	private async canSkipDisconnectDelay(documentName: string) {
+		return (
+			!this.pub.isCluster &&
+			this.pub.status === "ready" &&
+			this.sub.status === "ready" &&
+			!(await this.hasOtherSubscribers(documentName))
+		);
 	}
 
 	/**
@@ -908,6 +965,24 @@ export class Redis implements Extension {
 				resolve: resolveFunction,
 			});
 
+			// The delay only gives other instances time to sync with us before we
+			// unsubscribe; without any, it would only add latency. The check runs
+			// alongside the delay, so a slow Redis cannot make the wait longer.
+			this.canSkipDisconnectDelay(documentName).then((skip) => {
+				if (!skip) {
+					return;
+				}
+
+				clearTimeout(timeout);
+				if (
+					this.pendingAfterStoreDocumentResolves.get(documentName)?.timeout ===
+					timeout
+				) {
+					this.pendingAfterStoreDocumentResolves.delete(documentName);
+				}
+				resolveFunction();
+			});
+
 			await delayedPromise;
 		}
 	}
@@ -967,6 +1042,14 @@ export class Redis implements Extension {
 
 		const carriesPeerState = this.messageCarriesPeerState(message);
 
+		// A document that is still loading takes in state, but does not answer
+		// requests yet: until storage has been read, its reply would be
+		// incomplete, and it would end the requester's initial-sync wait before
+		// an instance with the full state has replied.
+		if (document.isLoading && !carriesPeerState) {
+			return;
+		}
+
 		// State that reached us on our own reply channel was computed for our
 		// state vector; state overheard anywhere else was computed for somebody
 		// else and says nothing about whether we have caught up.
@@ -1012,25 +1095,37 @@ export class Redis implements Extension {
 	}
 
 	/**
-	 * Delay unloading to allow syncs to finish
+	 * Delay unloading to allow syncs to finish, unless no other instance is
+	 * subscribed to the document.
 	 */
 	async beforeUnloadDocument(data: beforeUnloadDocumentPayload) {
 		return new Promise<void>((resolve) => {
-			setTimeout(() => {
+			const timeout = setTimeout(() => {
 				resolve();
 			}, this.configuration.disconnectDelay);
+
+			// Runs alongside the delay, so a slow Redis cannot make it longer.
+			this.canSkipDisconnectDelay(data.documentName).then((skip) => {
+				if (skip) {
+					clearTimeout(timeout);
+					resolve();
+				}
+			});
 		});
 	}
 
 	async afterUnloadDocument(data: afterUnloadDocumentPayload) {
 		if (data.instance.documents.has(data.documentName)) return; // skip unsubscribe if the document is already loaded again (maybe fast reconnect)
+		// A new load of the document has already started and subscribed in
+		// onLoadDocument. The unloaded document was released when it was destroyed.
+		if (this.documents.has(data.documentName)) return;
 
 		this.resolveInitialSync(data.documentName);
 		this.documents.delete(data.documentName);
 		// Nothing should be pending: the coalescing window is a single event loop
 		// turn and `beforeUnloadDocument` already waits `disconnectDelay` to let
-		// syncs finish. This is a safety net so a timer cannot fire against a
-		// document that is on its way out.
+		// syncs with subscribed peers finish. This is a safety net so a timer
+		// cannot fire against a document that is on its way out.
 		this.cancelPendingPublish(data.documentName);
 
 		this.sub.unsubscribe(this.subKey(data.documentName), (error: any) => {
