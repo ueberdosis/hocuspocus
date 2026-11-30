@@ -1,6 +1,11 @@
 import { Redis } from "@hocuspocus/extension-redis";
 import test from "ava";
-import { newHocuspocus, redisConnectionSettings } from "../utils/index.ts";
+import * as Y from "yjs";
+import {
+	newHocuspocus,
+	redisConnectionSettings,
+	sleep,
+} from "../utils/index.ts";
 import { retryableAssertion } from "../utils/retryableAssertion.ts";
 
 // Long enough that waiting for it cannot be mistaken for ordinary latency.
@@ -55,11 +60,73 @@ test("delays a direct connection until another instance that has the document sy
 	const start = Date.now();
 	await direct.disconnect();
 
+	// The store waits for the peer once...
 	t.true(Date.now() - start >= disconnectDelay);
 	t.is(
 		anotherServer.documents.get("shared-doc")?.getMap("config").get("foo"),
 		"bar",
 	);
 
+	// ...and the unload waits again.
+	await retryableAssertion(t, (tt) => {
+		tt.false(server.documents.has("shared-doc"));
+	});
+	t.true(Date.now() - start >= 2 * disconnectDelay);
+
 	await held.disconnect();
+});
+
+test("does not lose a write to an instance that is loading the document concurrently", async (t) => {
+	const prefix = `extension-redis/disconnectDelay-loading-${crypto.randomUUID()}`;
+	// Persistence that overwrites the stored state, like extension-database.
+	const storage = new Map<string, Uint8Array>();
+
+	const newServer = (loadDuration: number) =>
+		newHocuspocus(t, {
+			extensions: [
+				new Redis({
+					...redisConnectionSettings,
+					prefix,
+					disconnectDelay,
+				}),
+			],
+			async onLoadDocument({ document, documentName }) {
+				const state = storage.get(documentName);
+				await sleep(loadDuration);
+				if (state) {
+					Y.applyUpdate(document, state);
+				}
+				return document;
+			},
+			async onStoreDocument({ document, documentName }) {
+				storage.set(documentName, Y.encodeStateAsUpdate(document));
+			},
+		});
+
+	const server = await newServer(0);
+	const loadingServer = await newServer(300);
+
+	// The loading server reads the (still empty) storage now, but only finishes
+	// loading 300 ms later.
+	const loading = loadingServer.openDirectConnection("loading-doc");
+	await sleep(50);
+
+	// Meanwhile a write is stored and the document unloaded again.
+	const direct = await server.openDirectConnection("loading-doc");
+	await direct.transact((doc) => {
+		doc.getMap("config").set("foo", "bar");
+	});
+	await direct.disconnect();
+
+	const loaded = await loading;
+	t.is(
+		loadingServer.documents.get("loading-doc")?.getMap("config").get("foo"),
+		"bar",
+	);
+
+	// Its store must not drop the write.
+	await loaded.disconnect();
+	const stored = new Y.Doc();
+	Y.applyUpdate(stored, storage.get("loading-doc") as Uint8Array);
+	t.is(stored.getMap("config").get("foo"), "bar");
 });

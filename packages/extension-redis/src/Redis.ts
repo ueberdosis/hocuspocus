@@ -12,6 +12,7 @@ import type {
 	onAwarenessUpdatePayload,
 	onChangePayload,
 	onConfigurePayload,
+	onLoadDocumentPayload,
 	onStoreDocumentPayload,
 	RedisTransactionOrigin,
 } from "@hocuspocus/server";
@@ -88,7 +89,9 @@ export interface Configuration {
 	 * sync messages to be received by the subscription before it's closed.
 	 *
 	 * The delay is skipped when no other instance is subscribed to the
-	 * document, as there is nobody left to sync with.
+	 * document, as there is nobody left to sync with. With Redis Cluster the
+	 * delay always applies: a node only counts its own subscribers, so peers
+	 * subscribed through other nodes cannot be ruled out.
 	 */
 	disconnectDelay: number;
 	/**
@@ -543,40 +546,74 @@ export class Redis implements Extension {
 	}
 
 	/**
-	 * Once a document is loaded, subscribe to the channel in Redis.
+	 * Subscribe to the document's channel before the document is read from
+	 * storage. This extension's priority runs it ahead of persistence extensions.
+	 *
+	 * An instance that skips `disconnectDelay` checks for other subscribers only
+	 * after its store has finished. So either it sees us and waits for us to
+	 * sync, or we subscribed after its store, and the storage read that follows
+	 * already contains its changes. Subscribing after the read would leave a
+	 * window in which neither happens and the change never reaches us.
+	 */
+	async onLoadDocument({ documentName, document }: onLoadDocumentPayload) {
+		// Track the document locally right away so `handleIncomingMessage` can
+		// apply inbound messages to it even before Hocuspocus has finished
+		// loading it (it only lands in `instance.documents` once loading is
+		// done). Yjs merges what arrives now with the state read from storage.
+		this.documents.set(documentName, document);
+
+		// The server destroys the document when it is unloaded, and also when a
+		// later onLoadDocument hook fails, in which case afterUnloadDocument does
+		// not run.
+		document.on("destroy", () => {
+			this.releaseDocument(documentName, document);
+		});
+
+		try {
+			// Replies to the SyncStep1 we publish in afterLoadDocument are addressed
+			// to this instance's reply channel, so that subscription has to be live
+			// first. Retries if an earlier SUBSCRIBE rejected while Redis was down.
+			await this.awaitReplySubscription();
+
+			await this.subscribeToDocument(documentName);
+		} catch (error) {
+			this.releaseDocument(documentName, document);
+			throw error;
+		}
+	}
+
+	/**
+	 * Once the document is loaded, exchange state with other instances.
 	 */
 	public async afterLoadDocument({
 		documentName,
 		document,
 	}: afterLoadDocumentPayload) {
-		// Track the document locally right away so `handleIncomingMessage` can
-		// apply inbound messages to it even before Hocuspocus has finished
-		// loading it (it only lands in `instance.documents` after this hook
-		// resolves). Without this, the SyncStep2 reply we request below would be
-		// dropped while we wait for it.
-		this.documents.set(documentName, document);
-
 		try {
-			// Replies to the SyncStep1 we are about to publish are addressed to
-			// this instance's reply channel, so that subscription has to be live
-			// first. Retries if an earlier SUBSCRIBE rejected while Redis was down.
-			await this.awaitReplySubscription();
-
-			// On document creation the node will connect to pub and sub channels
-			// for the document.
-			await this.subscribeToDocument(documentName);
-
 			await this.syncInitialStateFromPeers(documentName, document);
 		} catch (error) {
-			// Loading failed: stop tracking the document so future messages aren't
-			// applied to a doc that never finished loading, release any pending
-			// wait, and best-effort unsubscribe (afterUnloadDocument does not run
-			// for a load that never completed).
-			this.documents.delete(documentName);
-			this.pendingInitialSyncResolves.delete(documentName);
-			this.sub.unsubscribe(this.subKey(documentName), () => {});
+			this.releaseDocument(documentName, document);
 			throw error;
 		}
+	}
+
+	/**
+	 * Stop tracking a document and unsubscribe from its channel, unless a newer
+	 * load of the same name has replaced it in the meantime.
+	 */
+	private releaseDocument(documentName: string, document: Document) {
+		if (this.documents.get(documentName) !== document) {
+			return;
+		}
+
+		this.resolveInitialSync(documentName);
+		this.documents.delete(documentName);
+		this.cancelPendingPublish(documentName);
+		this.sub.unsubscribe(this.subKey(documentName), (error: any) => {
+			if (error) {
+				console.error(error);
+			}
+		});
 	}
 
 	/**
@@ -644,6 +681,17 @@ export class Redis implements Extension {
 			// still bounds the wait.
 			return true;
 		}
+	}
+
+	/**
+	 * Whether `disconnectDelay` can be skipped for a document. `PUBSUB NUMSUB`
+	 * only counts the subscribers of the node it runs on, so with Redis Cluster
+	 * a count of one does not rule out peers on other nodes.
+	 */
+	private async canSkipDisconnectDelay(documentName: string) {
+		return (
+			!this.pub.isCluster && !(await this.hasOtherSubscribers(documentName))
+		);
 	}
 
 	/**
@@ -898,7 +946,7 @@ export class Redis implements Extension {
 
 			// The delay only gives other instances time to sync with us before we
 			// unsubscribe; without any, it would only add latency.
-			if (!(await this.hasOtherSubscribers(documentName))) {
+			if (await this.canSkipDisconnectDelay(documentName)) {
 				return;
 			}
 
@@ -1025,7 +1073,7 @@ export class Redis implements Extension {
 	 * subscribed to the document.
 	 */
 	async beforeUnloadDocument(data: beforeUnloadDocumentPayload) {
-		if (!(await this.hasOtherSubscribers(data.documentName))) {
+		if (await this.canSkipDisconnectDelay(data.documentName)) {
 			return;
 		}
 
@@ -1038,6 +1086,9 @@ export class Redis implements Extension {
 
 	async afterUnloadDocument(data: afterUnloadDocumentPayload) {
 		if (data.instance.documents.has(data.documentName)) return; // skip unsubscribe if the document is already loaded again (maybe fast reconnect)
+		// A new load of the document has already started and subscribed in
+		// onLoadDocument. The unloaded document was released when it was destroyed.
+		if (this.documents.has(data.documentName)) return;
 
 		this.resolveInitialSync(data.documentName);
 		this.documents.delete(data.documentName);
