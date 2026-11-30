@@ -1,4 +1,4 @@
-import type { Hocuspocus } from "@hocuspocus/server";
+import { Document, type Hocuspocus } from "@hocuspocus/server";
 import test, { type ExecutionContext } from "ava";
 import { newHocuspocus, newHocuspocusProvider, sleep } from "../utils/index.ts";
 
@@ -94,4 +94,38 @@ test("destroy retries a failed store with the context of that store", async (t) 
 
 	t.true(await finishesWithin(5000, server.server!.destroy()));
 	t.deepEqual(storeUsers, ["alice", "alice"]);
+});
+
+test("destroy stores the registered document, not an older instance from the failed store", async (t) => {
+	const storedDocuments: unknown[] = [];
+	let storeAttempts = 0;
+
+	const server = await newHocuspocus(t, {
+		async onStoreDocument({ document }) {
+			storeAttempts += 1;
+
+			if (storeAttempts === 1) {
+				throw new Error("storage is unavailable");
+			}
+
+			storedDocuments.push(document);
+		},
+	});
+
+	await editAndLeave(t, server);
+
+	while (storeAttempts === 0) {
+		await sleep(50);
+	}
+
+	// Pretend the failed store came from an older instance of the same name.
+	const [[documentName, failedStore]] = [...server.failedStores];
+	const registered = server.documents.get(documentName);
+	server.failedStores.set(documentName, {
+		...failedStore,
+		document: new Document(documentName),
+	});
+
+	t.true(await finishesWithin(5000, server.server!.destroy()));
+	t.deepEqual(storedDocuments, [registered]);
 });

@@ -214,7 +214,8 @@ export class Hocuspocus<Context = any> {
 				return;
 			}
 
-			this.storeDocumentHooks(document, hookPayload, true);
+			// The payload may come from an older instance of this name: store the registered one.
+			this.storeDocumentHooks(document, { ...hookPayload, document }, true);
 		});
 	}
 
