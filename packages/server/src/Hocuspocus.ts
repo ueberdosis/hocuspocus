@@ -780,9 +780,11 @@ export class Hocuspocus<Context = any> {
 
 		this.unloadingDocuments.set(documentName, Promise.resolve(unloading));
 
-		await unloading;
-
-		this.unloadingDocuments.delete(documentName);
+		try {
+			await unloading;
+		} finally {
+			this.unloadingDocuments.delete(documentName);
+		}
 	}
 
 	async openDirectConnection(
