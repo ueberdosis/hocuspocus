@@ -177,3 +177,44 @@ test("destroy resolves when a direct connection opened during shutdown disconnec
 	t.deepEqual(events, ["unloaded", "destroyed"]);
 	t.is(server.hocuspocus.getDocumentsCount(), 0);
 });
+
+test("destroy rejects direct connections opened after shutdown starts", async (t) => {
+	let loadStarted: () => void = () => {};
+	const started = new Promise<void>((resolve) => {
+		loadStarted = resolve;
+	});
+	const events: string[] = [];
+
+	const server = new Server({
+		port: 0,
+		quiet: true,
+		stopOnSignals: false,
+		async onLoadDocument() {
+			loadStarted();
+			await sleep(300);
+		},
+		async afterUnloadDocument({ documentName }) {
+			events.push(`unloaded:${documentName}`);
+		},
+		async onDestroy() {
+			events.push("destroyed");
+		},
+	});
+
+	t.teardown(() => server.httpServer.close());
+
+	const hocuspocus = await server.listen();
+	const direct = hocuspocus.openDirectConnection("initial");
+	await started;
+	const destroyed = server.destroy();
+
+	await t.throwsAsync(() => hocuspocus.openDirectConnection("late"), {
+		message: "Hocuspocus is shutting down",
+	});
+
+	await (await direct).disconnect();
+	await destroyed;
+
+	t.deepEqual(events, ["unloaded:initial", "destroyed"]);
+	t.is(server.hocuspocus.getDocumentsCount(), 0);
+});

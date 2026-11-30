@@ -393,6 +393,10 @@ export class Hocuspocus<Context = any> {
 			throw new Error("Document name must not be empty");
 		}
 
+		if (this.isShuttingDown) {
+			throw new Error("Hocuspocus is shutting down");
+		}
+
 		const existingLoadingDoc = this.loadingDocuments.get(documentName);
 
 		if (existingLoadingDoc) {

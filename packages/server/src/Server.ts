@@ -250,9 +250,10 @@ export class Server<Context = any> {
 				// promptly, even when unloadImmediately is false.
 				this.hocuspocus.flushPendingStores();
 
-				// A document still loading is not counted yet. Let in-flight loads
-				// settle first: a load that completes for a closed socket is
-				// unloaded again, which resolves through afterUnloadDocument.
+				// createDocument rejects new loads during shutdown, so this snapshot
+				// includes every load that can still be in flight. Let them settle first:
+				// a load that completes for a closed socket is unloaded again, which
+				// resolves through afterUnloadDocument.
 				Promise.allSettled(this.hocuspocus.loadingDocuments.values()).then(
 					() => {
 						if (this.hocuspocus.getDocumentsCount() === 0) resolve();
