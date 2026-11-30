@@ -34,6 +34,9 @@
 	"devDependencies": {
 		"@types/better-sqlite3": "^7.6.13"
 	},
+	"engines": {
+		"node": "^22.14.0 || >=23.6.0"
+	},
 	"publishConfig": {
 		"access": "public"
 	},
