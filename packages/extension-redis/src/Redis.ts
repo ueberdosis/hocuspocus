@@ -686,11 +686,15 @@ export class Redis implements Extension {
 	/**
 	 * Whether `disconnectDelay` can be skipped for a document. `PUBSUB NUMSUB`
 	 * only counts the subscribers of the node it runs on, so with Redis Cluster
-	 * a count of one does not rule out peers on other nodes.
+	 * a count of one does not rule out peers on other nodes. While our own
+	 * subscriber is disconnected, it is missing from the count, so a count of
+	 * one can be a peer.
 	 */
 	private async canSkipDisconnectDelay(documentName: string) {
 		return (
-			!this.pub.isCluster && !(await this.hasOtherSubscribers(documentName))
+			!this.pub.isCluster &&
+			this.sub.status === "ready" &&
+			!(await this.hasOtherSubscribers(documentName))
 		);
 	}
 
@@ -1023,6 +1027,14 @@ export class Redis implements Extension {
 		}
 
 		const carriesPeerState = this.messageCarriesPeerState(message);
+
+		// A document that is still loading takes in state, but does not answer
+		// requests yet: until storage has been read, its reply would be
+		// incomplete, and it would end the requester's initial-sync wait before
+		// an instance with the full state has replied.
+		if (document.isLoading && !carriesPeerState) {
+			return;
+		}
 
 		// State that reached us on our own reply channel was computed for our
 		// state vector; state overheard anywhere else was computed for somebody

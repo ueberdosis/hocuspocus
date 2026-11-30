@@ -45,6 +45,29 @@ test("does not delay a direct connection when no other instance has the document
 	);
 });
 
+test("keeps the delay while this instance's subscriber is disconnected", async (t) => {
+	const redis = new Redis({
+		...redisConnectionSettings,
+		prefix: `extension-redis/disconnectDelay-offline-${crypto.randomUUID()}`,
+		disconnectDelay,
+	});
+	const server = await newHocuspocus(t, { extensions: [redis] });
+
+	const direct = await server.openDirectConnection("offline-doc");
+	await direct.transact((doc) => {
+		doc.getMap("config").set("foo", "bar");
+	});
+
+	// Our own subscription is then missing from the subscriber count, so the
+	// count cannot rule out a peer.
+	redis.sub.disconnect();
+
+	const start = Date.now();
+	await direct.disconnect();
+
+	t.true(Date.now() - start >= disconnectDelay);
+});
+
 test("delays a direct connection until another instance that has the document syncs", async (t) => {
 	const prefix = `extension-redis/disconnectDelay-peer-${crypto.randomUUID()}`;
 	const server = await newRedisServer(t, prefix);
