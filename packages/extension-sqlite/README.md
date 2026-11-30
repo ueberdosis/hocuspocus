@@ -34,17 +34,29 @@ server.listen()
 
 Omit the option entirely to default to `":memory:"`.
 
+## Requirements
+
+`better-sqlite3` ships prebuilt binaries for Linux (glibc and musl), macOS and Windows on x64 and arm64. They need:
+
+- **Node.js 22.14.0 through 22.x, or 23.6.0 or later.** Older releases lack Node-API 10 and crash when the database is opened.
+- **glibc 2.34 or later** on glibc-based Linux. This rules out Debian 11, Ubuntu 20.04, RHEL 8 and Amazon Linux 2, for example.
+
+On other systems you have to build `better-sqlite3` from source. Since v13 it no longer does that automatically during `npm install`.
+
 ## Troubleshooting
 
-### `Could not locate the bindings file`
+### Building `better-sqlite3` from source
 
-`better-sqlite3` ships prebuilt native addons, but they don't always cover the newest Node.js release on day one. Rebuild from source in your server project:
+If loading the native addon fails (for example ``version `GLIBC_2.34' not found`` or `Cannot find module '.../better_sqlite3.node'`), compile it from your server project's root. The first line finds the copy of `better-sqlite3` that the extension loads, which isn't always `node_modules/better-sqlite3` (pnpm, or another version of `better-sqlite3` in your project):
 
 ```bash
-npm rebuild better-sqlite3 --build-from-source
+cd "$(node -p "path.dirname(require.resolve('better-sqlite3/package.json', { paths: [path.dirname(require.resolve('@hocuspocus/extension-sqlite'))] }))")"
+npx --yes node-gyp@12 rebuild --release --force_build=1
 ```
 
-Needs a C++ toolchain (Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu, Visual Studio Build Tools on Windows).
+`node-gyp@12` is pinned because the latest node-gyp no longer supports Node 22.14.
+
+The compiled addon in `build/Release` takes precedence over the prebuilt binaries. It needs Python 3 and a C++20 toolchain (Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu, Visual Studio Build Tools on Windows). Run it again after every reinstall of `better-sqlite3`.
 
 ## Documentation
 
