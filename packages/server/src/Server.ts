@@ -232,10 +232,27 @@ export class Server<Context = any> {
 		await new Promise<void>((resolve) => {
 			this.httpServer.close();
 
+			const resolveWhenIdle = () => {
+				if (
+					this.hocuspocus.getDocumentsCount() !== 0 ||
+					this.hocuspocus.loadingDocuments.size !== 0
+				) {
+					return;
+				}
+
+				const unloading = [...this.hocuspocus.unloadingDocuments.values()];
+				if (unloading.length > 0) {
+					void Promise.allSettled(unloading).then(resolveWhenIdle);
+					return;
+				}
+
+				resolve();
+			};
+
 			try {
 				this.configuration.extensions.push({
-					async afterUnloadDocument({ instance }) {
-						if (instance.getDocumentsCount() === 0 && instance.loadingDocuments.size === 0) resolve();
+					async afterUnloadDocument() {
+						resolveWhenIdle();
 					},
 				});
 
@@ -255,9 +272,7 @@ export class Server<Context = any> {
 				// a load that completes for a closed socket is unloaded again, which
 				// resolves through afterUnloadDocument.
 				Promise.allSettled(this.hocuspocus.loadingDocuments.values()).then(
-					() => {
-						if (this.hocuspocus.getDocumentsCount() === 0) resolve();
-					},
+					resolveWhenIdle,
 				);
 			} catch (error) {
 				console.error(error);
