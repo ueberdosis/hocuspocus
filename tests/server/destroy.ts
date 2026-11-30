@@ -77,6 +77,69 @@ test("destroy waits for documents that are still loading", async (t) => {
 	t.is(server.hocuspocus.getDocumentsCount(), 0);
 });
 
+
+test("destroy does not finish while another document is still loading", async (t) => {
+	let slowLoadStarted: () => void = () => {};
+	const slowStarted = new Promise<void>((resolve) => {
+		slowLoadStarted = resolve;
+	});
+	const events: string[] = [];
+
+	const server = new Server({
+		port: 0,
+		quiet: true,
+		stopOnSignals: false,
+		async onLoadDocument({ documentName }) {
+			if (documentName !== "slow") return;
+
+			slowLoadStarted();
+			await sleep(300);
+			events.push("loaded:slow");
+		},
+		async afterUnloadDocument({ documentName }) {
+			events.push(`unloaded:${documentName}`);
+		},
+		async onDestroy() {
+			events.push("destroyed");
+		},
+	});
+
+	t.teardown(() => server.httpServer.close());
+
+	const hocuspocus = await server.listen();
+	const fastSocket = newHocuspocusProviderWebsocket(t, hocuspocus, {
+		onClose() {
+			fastSocket.disconnect();
+		},
+	});
+	const fastProvider = newHocuspocusProvider(t, hocuspocus, {
+		name: "fast",
+		websocketProvider: fastSocket,
+	});
+	await new Promise((resolve) => fastProvider.on("synced", () => resolve("done")));
+
+	const slowSocket = newHocuspocusProviderWebsocket(t, hocuspocus, {
+		onClose() {
+			slowSocket.disconnect();
+		},
+	});
+	newHocuspocusProvider(t, hocuspocus, {
+		name: "slow",
+		websocketProvider: slowSocket,
+	});
+
+	await slowStarted;
+	await server.destroy();
+
+	t.deepEqual(events, [
+		"unloaded:fast",
+		"loaded:slow",
+		"unloaded:slow",
+		"destroyed",
+	]);
+	t.is(server.hocuspocus.getDocumentsCount(), 0);
+});
+
 test("destroy resolves when a direct connection opened during shutdown disconnects", async (t) => {
 	let loadStarted: () => void = () => {};
 	const started = new Promise<void>((resolve) => {

@@ -235,7 +235,7 @@ export class Server<Context = any> {
 			try {
 				this.configuration.extensions.push({
 					async afterUnloadDocument({ instance }) {
-						if (instance.getDocumentsCount() === 0) resolve();
+						if (instance.getDocumentsCount() === 0 && instance.loadingDocuments.size === 0) resolve();
 					},
 				});
 
