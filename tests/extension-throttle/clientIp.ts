@@ -75,6 +75,27 @@ test("x-real-ip wins over x-forwarded-for", async (t) => {
 	t.false(throttle.connectionsByIp.has("203.0.113.9"));
 });
 
+test("an empty first hop in x-forwarded-for is throttled, not skipped", async (t) => {
+	const throttle = new Throttle({ throttle: 2, banTime: 5 });
+	t.teardown(() => throttle.onDestroy());
+
+	// The client controls the header, so it can make its first hop empty. Treating that as
+	// "no client IP" would let it reconnect forever; it has to land in one shared bucket
+	// whose key it cannot vary per request.
+	await throttle.onConnect(payload({ "x-forwarded-for": ", 198.51.100.4" }));
+	await throttle.onConnect(payload({ "x-forwarded-for": ", 203.0.113.8" }));
+
+	t.true(
+		await isRejected(() =>
+			throttle.onConnect(payload({ "x-forwarded-for": ", 192.0.2.1" })),
+		),
+	);
+
+	t.true(throttle.bannedIps.size === 1);
+	t.false(throttle.isBanned(""));
+	t.false(throttle.connectionsByIp.has(""));
+});
+
 test("getIp resolves the client IP and an empty result skips throttling", async (t) => {
 	let resolvedIp = "198.51.100.20";
 	const throttle = new Throttle({
