@@ -5,6 +5,7 @@ export interface ThrottleConfiguration {
 	consideredSeconds: number; // how many seconds to consider (default is last 60 seconds from the current connection attempt)
 	banTime: number; // for how long to ban after receiving too many requests (in minutes!)
 	cleanupInterval: number; // how often to clean up the records of IPs (this won't delete ips that are still blocked or recent enough by `consideredSeconds`)
+	getIp?: (data: onConnectPayload) => string | undefined | null; // optional custom client IP extractor
 }
 
 export class Throttle implements Extension {
@@ -75,7 +76,7 @@ export class Throttle implements Extension {
 	 * @private
 	 */
 	private throttle(ip: string): boolean {
-		if (!this.configuration.throttle) {
+		if (!this.configuration.throttle || !ip) {
 			return false;
 		}
 
@@ -114,13 +115,22 @@ export class Throttle implements Extension {
 	onConnect(data: onConnectPayload): Promise<any> {
 		const { request } = data;
 
-		// get the remote ip address from headers (web standard Request doesn't have socket)
+		// get the remote ip address from custom extractor or proxy headers (web standard Request doesn't have socket)
+		const forwardedFor = request.headers
+			.get("x-forwarded-for")
+			?.split(",")[0]
+			?.trim();
 		const ip =
-			request.headers.get("x-real-ip") ||
-			request.headers.get("x-forwarded-for") ||
+			this.configuration.getIp?.(data)?.trim() ||
+			request.headers.get("x-real-ip")?.trim() ||
+			forwardedFor ||
 			"";
 
+		if (!ip) {
+			return Promise.resolve();
+		}
+
 		// throttle the connection
-		return this.throttle(<string>ip) ? Promise.reject() : Promise.resolve();
+		return this.throttle(ip) ? Promise.reject() : Promise.resolve();
 	}
 }
