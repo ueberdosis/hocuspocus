@@ -128,7 +128,8 @@ test("delays a direct connection until another instance that has the document sy
 
 test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t) => {
 	const prefix = `extension-redis/disconnectDelay-storeDelay-${crypto.randomUUID()}`;
-	const newServer = () =>
+	let unloadedAt: number | undefined;
+	const newServer = (afterUnloadDocument?: () => Promise<void>) =>
 		newHocuspocus(t, {
 			extensions: [
 				new Redis({
@@ -138,8 +139,11 @@ test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t
 					storeDelay: 0,
 				}),
 			],
+			...(afterUnloadDocument && { afterUnloadDocument }),
 		});
-	const server = await newServer();
+	const server = await newServer(async () => {
+		unloadedAt = Date.now();
+	});
 	const anotherServer = await newServer();
 
 	const held = await anotherServer.openDirectConnection("shared-doc");
@@ -164,11 +168,13 @@ test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t
 		);
 	});
 
-	// ...and the unload still waits.
+	// ...and the unload still waits. Time the unload itself, not when the
+	// polling below first sees it.
 	await retryableAssertion(t, (tt) => {
-		tt.false(server.documents.has("shared-doc"));
+		tt.not(unloadedAt, undefined);
 	});
-	t.true(Date.now() - start >= disconnectDelay);
+	t.false(server.documents.has("shared-doc"));
+	t.true((unloadedAt as number) - start >= disconnectDelay);
 
 	await held.disconnect();
 });
