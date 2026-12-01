@@ -228,6 +228,13 @@ export class Hocuspocus<Context = any> {
 	 * Force close one or more connections
 	 */
 	closeConnections(documentName?: string) {
+		this.closeConnectionsInternal(documentName, true);
+	}
+
+	private closeConnectionsInternal(
+		documentName: string | undefined,
+		includePending: boolean,
+	) {
 		// Iterate through all connections for all documents
 		// and invoke their close method, which is a graceful
 		// disconnect wrapper around the underlying websocket.close
@@ -245,6 +252,8 @@ export class Hocuspocus<Context = any> {
 		// Sockets that have not requested a document yet, are still
 		// authenticating, or are waiting for their document to load have no
 		// `Connection` for it, so the loop above misses them.
+		if (!includePending) return;
+
 		this.clientConnections.forEach((clientConnection) => {
 			const isPending = documentName
 				? clientConnection.hasPendingDocument(documentName)
@@ -493,7 +502,7 @@ export class Hocuspocus<Context = any> {
 				},
 			);
 		} catch (e) {
-			this.closeConnections(documentName);
+			this.closeConnectionsInternal(documentName, false);
 			// the document is not in `this.documents` yet — `createDocument` only
 			// registers it once this promise resolves — so `unloadDocument` would
 			// bail out before destroying it
