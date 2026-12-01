@@ -242,13 +242,15 @@ export class Hocuspocus<Context = any> {
 			});
 		});
 
-		if (documentName) return;
-
 		// Sockets that have not requested a document yet, are still
 		// authenticating, or are waiting for their document to load have no
 		// `Connection` for it, so the loop above misses them.
 		this.clientConnections.forEach((clientConnection) => {
-			if (clientConnection.hasPendingDocuments()) {
+			const isPending = documentName
+				? clientConnection.hasPendingDocument(documentName)
+				: clientConnection.hasPendingDocuments();
+
+			if (isPending) {
 				clientConnection.forceClose(ResetConnection);
 			}
 		});

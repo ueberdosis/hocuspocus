@@ -190,6 +190,19 @@ export class ClientConnection<Context = any> {
 	}
 
 	/**
+	 * Whether this socket is still waiting for `documentName` to load.
+	 */
+	public hasPendingDocument(documentName: string): boolean {
+		return Object.keys(this.hookPayloads).some((rawKey) => {
+			const separatorIndex = rawKey.indexOf("\0");
+			const rawDocumentName =
+				separatorIndex === -1 ? rawKey : rawKey.substring(0, separatorIndex);
+
+			return rawDocumentName === documentName && !this.documentConnections[rawKey];
+		});
+	}
+
+	/**
 	 * Tear down the connection and close the underlying socket.
 	 */
 	public forceClose(event: CloseEvent = ResetConnection) {

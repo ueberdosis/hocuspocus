@@ -117,6 +117,44 @@ test('closes sockets whose document is still loading', async t => {
   t.is(server.documents.get('hocuspocus-test')?.getConnectionsCount() ?? 0, 0)
 })
 
+test('closes only the named socket whose document is still loading', async t => {
+  let loadStarted: () => void
+  const started = new Promise<void>(resolve => { loadStarted = resolve })
+
+  const server = await newHocuspocus(t, {
+    async onLoadDocument() {
+      loadStarted()
+      await sleep(300)
+    },
+  })
+  const targetSocket = newHocuspocusProviderWebsocket(t, server, {
+    onClose() {
+      targetSocket.disconnect()
+    },
+  })
+  const otherSocket = newHocuspocusProviderWebsocket(t, server)
+
+  newHocuspocusProvider(t, server, {
+    name: 'target-document',
+    websocketProvider: targetSocket,
+  })
+
+  await started
+
+  newHocuspocusProvider(t, server, {
+    name: 'other-document',
+    websocketProvider: otherSocket,
+  })
+
+  server.closeConnections('target-document')
+
+  await retryableAssertion(t, tt => {
+    tt.is(targetSocket.status, WebSocketStatus.Disconnected)
+    tt.is(otherSocket.status, WebSocketStatus.Connected)
+  })
+})
+
+
 test('closes sockets that have not requested a document yet', async t => {
   const server = await newHocuspocus(t)
   const ws = new WebSocket(`${server.server?.webSocketURL}`)
