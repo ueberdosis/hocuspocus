@@ -5,6 +5,15 @@ export interface ThrottleConfiguration {
 	consideredSeconds: number; // how many seconds to consider (default is last 60 seconds from the current connection attempt)
 	banTime: number; // for how long to ban after receiving too many requests (in minutes!)
 	cleanupInterval: number; // how often to clean up the records of IPs (this won't delete ips that are still blocked or recent enough by `consideredSeconds`)
+	/**
+	 * Resolve the client IP yourself instead of reading `x-real-ip` / `x-forwarded-for`.
+	 * Needed where the Request carries no proxy headers: a custom server that exposes the
+	 * peer address out of band (e.g. `Bun.serve` with `server.requestIP(request)`), or a
+	 * proxy that sets its own header (`cf-connecting-ip`, …).
+	 *
+	 * Return an empty string to skip throttling for that connection — see onConnect.
+	 */
+	getIp?: (data: onConnectPayload) => string | undefined;
 }
 
 export class Throttle implements Extension {
@@ -108,19 +117,49 @@ export class Throttle implements Extension {
 	}
 
 	/**
+	 * The client IP as the proxy chain reports it.
+	 *
+	 * `x-forwarded-for` is a list (`client, proxy1, proxy2`): only the first entry is the
+	 * client. Keeping the whole string as the key splits the same client across buckets as
+	 * soon as a proxy chain changes shape, and hiding it behind an extra hop is enough to
+	 * dodge the limit.
+	 */
+	private ipFromHeaders(request: Request): string {
+		const realIp = request.headers.get("x-real-ip")?.trim();
+		if (realIp) {
+			return realIp;
+		}
+
+		const forwardedFor = request.headers.get("x-forwarded-for");
+		if (forwardedFor) {
+			return forwardedFor.split(",")[0].trim();
+		}
+
+		return "";
+	}
+
+	/**
 	 * onConnect hook
 	 * @param data
 	 */
 	onConnect(data: onConnectPayload): Promise<any> {
 		const { request } = data;
 
-		// get the remote ip address from headers (web standard Request doesn't have socket)
-		const ip =
-			request.headers.get("x-real-ip") ||
-			request.headers.get("x-forwarded-for") ||
-			"";
+		// A web standard Request has no socket, so the client address is whatever the proxy
+		// in front of us put in the headers, unless `getIp` resolves it another way.
+		const ip = (
+			this.configuration.getIp?.(data) ?? this.ipFromHeaders(request)
+		).trim();
+
+		// No IP means the connections cannot be told apart. Bucketing all of them under ""
+		// made `throttle + 1` unrelated clients ban each other for the whole banTime — on
+		// local dev, direct internal clients, or any proxy that does not inject the header.
+		// Skip what we cannot attribute instead of banning everyone at once.
+		if (!ip) {
+			return Promise.resolve();
+		}
 
 		// throttle the connection
-		return this.throttle(<string>ip) ? Promise.reject() : Promise.resolve();
+		return this.throttle(ip) ? Promise.reject() : Promise.resolve();
 	}
 }
