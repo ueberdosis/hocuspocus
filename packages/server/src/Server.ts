@@ -250,7 +250,9 @@ export class Server<Context = any> {
 			};
 
 			try {
-				this.configuration.extensions.push({
+				// Run before user unload hooks: if one rejects, hook iteration stops,
+				// while the pending-unload guard still prevents premature completion.
+				this.configuration.extensions.unshift({
 					async afterUnloadDocument() {
 						resolveWhenIdle();
 					},
