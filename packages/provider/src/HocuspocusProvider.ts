@@ -130,6 +130,7 @@ export interface CompleteHocuspocusProviderConfiguration {
 	onAwarenessChange: (data: onAwarenessChangeParameters) => void;
 	onStateless: (data: onStatelessParameters) => void;
 	onUnsyncedChanges: (data: onUnsyncedChangesParameters) => void;
+	onUpdateRefused: () => void;
 }
 
 export class AwarenessError extends Error {
@@ -162,6 +163,7 @@ export class HocuspocusProvider extends EventEmitter {
 		onAwarenessChange: () => null,
 		onStateless: () => null,
 		onUnsyncedChanges: () => null,
+		onUpdateRefused: () => null,
 	};
 
 	isSynced = false;
@@ -231,6 +233,7 @@ export class HocuspocusProvider extends EventEmitter {
 		this.on("awarenessChange", this.configuration.onAwarenessChange);
 		this.on("stateless", this.configuration.onStateless);
 		this.on("unsyncedChanges", this.configuration.onUnsyncedChanges);
+		this.on("updateRefused", this.configuration.onUpdateRefused);
 
 		this.on("authenticated", this.configuration.onAuthenticated);
 		this.on("authenticationFailed", this.configuration.onAuthenticationFailed);
@@ -336,6 +339,10 @@ export class HocuspocusProvider extends EventEmitter {
 		}
 
 		this.emit("unsyncedChanges", { number: this.unsyncedChanges });
+	}
+
+	updateRefusedHandler() {
+		this.emit("updateRefused");
 	}
 
 	forceSync() {

@@ -94,6 +94,8 @@ export class MessageReceiver {
 	applySyncStatusMessage(provider: HocuspocusProvider, applied: boolean) {
 		if (applied) {
 			provider.decrementUnsyncedChanges();
+		} else {
+			provider.updateRefusedHandler();
 		}
 	}
 
