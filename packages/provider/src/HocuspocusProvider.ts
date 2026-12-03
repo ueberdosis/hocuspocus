@@ -429,11 +429,15 @@ export class HocuspocusProvider extends EventEmitter {
 
 		// Count one outstanding change per batch: the server acks once per
 		// merged message, so incrementing per buffered update would never balance.
-		if (this.pendingUpdates.length === 0) {
+		// Buffer first: an unsyncedChanges listener that edits the document must
+		// find this batch already started.
+		const startsBatch = this.pendingUpdates.length === 0;
+		this.pendingUpdates.push(update);
+
+		if (startsBatch) {
 			this.incrementUnsyncedChanges();
 		}
 
-		this.pendingUpdates.push(update);
 		this.scheduleFlush();
 	}
 

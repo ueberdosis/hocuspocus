@@ -192,3 +192,39 @@ test("an edit made while the SyncStep2 is being sent is sent after it as an upda
 		`sync messages received: ${syncTypes.join(",")}`,
 	);
 });
+
+test("with flushDelay, an onUnsyncedChanges edit while the SyncStep2 catch-up is batched still clears unsynced changes", async (t) => {
+	const server = await newHocuspocus(t);
+	let editedDuringSyncStepTwo = false;
+	let editedOnUnsyncedChanges = false;
+
+	const provider = newHocuspocusProvider(t, server, {
+		awareness: null,
+		flushDelay: 50,
+		onOutgoingMessage({ message }) {
+			// Without awareness, the only reply the provider sends without a
+			// description is its SyncStep2.
+			if (message.description === undefined && !editedDuringSyncStepTwo) {
+				editedDuringSyncStepTwo = true;
+				provider.document.getMap("test").set("during", "edit");
+			}
+		},
+		onUnsyncedChanges() {
+			if (editedDuringSyncStepTwo && !editedOnUnsyncedChanges) {
+				editedOnUnsyncedChanges = true;
+				provider.document.getMap("test").set("callback", "edit");
+			}
+		},
+	});
+
+	await retryableAssertion(t, (tt) => {
+		tt.is(
+			server.documents.get("hocuspocus-test")?.getMap("test").get("callback"),
+			"edit",
+		);
+	});
+	await sleep(200);
+
+	t.true(editedOnUnsyncedChanges);
+	t.false(provider.hasUnsyncedChanges);
+});
