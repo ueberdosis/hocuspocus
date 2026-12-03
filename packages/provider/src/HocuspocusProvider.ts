@@ -422,8 +422,10 @@ export class HocuspocusProvider extends EventEmitter {
 		}
 
 		if (!this.batchingEnabled) {
-			this.incrementUnsyncedChanges();
+			// Send first: an unsyncedChanges listener that edits the document must
+			// not get its update out ahead of this one. The ack arrives later.
 			this.send(UpdateMessage, { update, documentName: this.effectiveName });
+			this.incrementUnsyncedChanges();
 			return;
 		}
 

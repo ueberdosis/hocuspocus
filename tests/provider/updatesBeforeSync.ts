@@ -1,4 +1,5 @@
 import test from "ava";
+import * as Y from "yjs";
 import { newHocuspocus, newHocuspocusProvider, sleep } from "../utils/index.ts";
 import { retryableAssertion } from "../utils/retryableAssertion.ts";
 
@@ -226,5 +227,53 @@ test("with flushDelay, an onUnsyncedChanges edit while the SyncStep2 catch-up is
 	await sleep(200);
 
 	t.true(editedOnUnsyncedChanges);
+	t.false(provider.hasUnsyncedChanges);
+});
+
+test("without flushDelay, an onUnsyncedChanges edit during the SyncStep2 catch-up is sent after it", async (t) => {
+	// Map keys each Update message the server receives sets, in arrival order.
+	const updateKeys: string[][] = [];
+	const server = await newHocuspocus(t, {
+		async beforeSync({ type, payload }) {
+			if (type === messageYjsUpdate) {
+				updateKeys.push(
+					Y.decodeUpdate(payload)
+						.structs.map((struct) => (struct as Y.Item).parentSub)
+						.filter((key): key is string => typeof key === "string"),
+				);
+			}
+		},
+	});
+	let editedDuringSyncStepTwo = false;
+	let editedOnUnsyncedChanges = false;
+
+	const provider = newHocuspocusProvider(t, server, {
+		awareness: null,
+		onOutgoingMessage({ message }) {
+			// Without awareness, the only reply the provider sends without a
+			// description is its SyncStep2.
+			if (message.description === undefined && !editedDuringSyncStepTwo) {
+				editedDuringSyncStepTwo = true;
+				provider.document.getMap("test").set("during", "edit");
+			}
+		},
+		onUnsyncedChanges() {
+			if (editedDuringSyncStepTwo && !editedOnUnsyncedChanges) {
+				editedOnUnsyncedChanges = true;
+				provider.document.getMap("test").set("callback", "edit");
+			}
+		},
+	});
+
+	await retryableAssertion(t, (tt) => {
+		tt.is(updateKeys.length, 2);
+	});
+	await sleep(200);
+
+	t.deepEqual(updateKeys, [["during"], ["callback"]]);
+	t.is(
+		server.documents.get("hocuspocus-test")?.getMap("test").get("callback"),
+		"edit",
+	);
 	t.false(provider.hasUnsyncedChanges);
 });
