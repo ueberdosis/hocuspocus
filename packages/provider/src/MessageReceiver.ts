@@ -1,7 +1,11 @@
 import { type CloseEvent, readAuthMessage } from "@hocuspocus/common";
 import { readVarInt, readVarString } from "lib0/decoding";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { messageYjsSyncStep2, readSyncMessage } from "y-protocols/sync";
+import {
+	messageYjsSyncStep1,
+	messageYjsSyncStep2,
+	readSyncMessage,
+} from "y-protocols/sync";
 import type { HocuspocusProvider } from "./HocuspocusProvider.ts";
 import type { IncomingMessage } from "./IncomingMessage.ts";
 import { OutgoingMessage } from "./OutgoingMessage.ts";
@@ -19,10 +23,11 @@ export class MessageReceiver {
 		const type = message.readVarUint();
 
 		const emptyMessageLength = message.length();
+		let syncMessageType: number | undefined;
 
 		switch (type) {
 			case MessageType.Sync:
-				this.applySyncMessage(provider, emitSynced);
+				syncMessageType = this.applySyncMessage(provider, emitSynced);
 				break;
 
 			case MessageType.Awareness:
@@ -69,10 +74,17 @@ export class MessageReceiver {
 			// length of documentName (considered in emptyMessageLength plus length of yjs sync type, set in applySyncMessage)
 			// @ts-expect-error
 			provider.send(OutgoingMessage, { encoder: message.encoder });
+
+			if (syncMessageType === messageYjsSyncStep1) {
+				provider.syncStepTwoSent();
+			}
 		}
 	}
 
-	private applySyncMessage(provider: HocuspocusProvider, emitSynced: boolean) {
+	private applySyncMessage(
+		provider: HocuspocusProvider,
+		emitSynced: boolean,
+	): number {
 		const { message } = this;
 
 		message.writeVarUint(MessageType.Sync);
@@ -89,6 +101,8 @@ export class MessageReceiver {
 		if (emitSynced && syncMessageType === messageYjsSyncStep2) {
 			provider.synced = true;
 		}
+
+		return syncMessageType;
 	}
 
 	applySyncStatusMessage(provider: HocuspocusProvider, applied: boolean) {

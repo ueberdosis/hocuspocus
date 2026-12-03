@@ -3,6 +3,7 @@ import { retry } from "@lifeomic/attempt";
 import { createDecoder, readVarString, readVarUint } from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import * as time from "lib0/time";
+import { messageYjsUpdate } from "y-protocols/sync";
 import EventEmitter from "./EventEmitter.ts";
 import type { HocuspocusProvider } from "./HocuspocusProvider.ts";
 import { IncomingMessage } from "./IncomingMessage.ts";
@@ -543,6 +544,31 @@ export class HocuspocusProviderWebsocket extends EventEmitter {
 			return { documentName, messageType };
 		} catch {
 			return null;
+		}
+	}
+
+	/**
+	 * Drop the queued Yjs update messages of one document.
+	 */
+	removeQueuedUpdates(documentName: string) {
+		this.messageQueue = this.messageQueue.filter(
+			(queued) =>
+				!(
+					queued instanceof Uint8Array && this.isUpdateFor(queued, documentName)
+				),
+		);
+	}
+
+	private isUpdateFor(message: Uint8Array, documentName: string): boolean {
+		try {
+			const decoder = createDecoder(message);
+			return (
+				readVarString(decoder) === documentName &&
+				readVarUint(decoder) === MessageType.Sync &&
+				readVarUint(decoder) === messageYjsUpdate
+			);
+		} catch {
+			return false;
 		}
 	}
 
