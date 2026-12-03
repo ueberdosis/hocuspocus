@@ -1,5 +1,5 @@
 import test from "ava";
-import { newHocuspocus, newHocuspocusProvider } from "../utils/index.ts";
+import { newHocuspocus, newHocuspocusProvider, sleep } from "../utils/index.ts";
 import { retryableAssertion } from "../utils/retryableAssertion.ts";
 
 // Yjs sync message types, as the beforeSync hook reports them.
@@ -150,4 +150,45 @@ test("edits made after the SyncStep2 are sent as updates", async (t) => {
 		);
 	});
 	t.is(syncTypes.at(-1), messageYjsUpdate);
+});
+
+test("an edit made while the SyncStep2 is being sent is sent after it as an update", async (t) => {
+	const syncTypes: number[] = [];
+	const server = await newRecordingServer(t, syncTypes);
+	const serverHasEdit = () =>
+		server.documents.get("hocuspocus-test")?.getMap("test").get("during") ===
+		"edit";
+
+	const syncedStates: boolean[] = [];
+	let edited = false;
+	const provider = newHocuspocusProvider(t, server, {
+		awareness: null,
+		onOutgoingMessage({ message }) {
+			// Without awareness, the only reply the provider sends without a
+			// description is its SyncStep2.
+			if (message.description === undefined && !edited) {
+				edited = true;
+				provider.document.getMap("test").set("during", "edit");
+			}
+		},
+		onUnsyncedChanges({ number }) {
+			if (number === 0) {
+				syncedStates.push(serverHasEdit());
+			}
+		},
+	});
+
+	await retryableAssertion(t, (tt) => {
+		tt.true(edited);
+		tt.false(provider.hasUnsyncedChanges);
+	});
+	await sleep(100);
+
+	t.true(serverHasEdit());
+	t.deepEqual(syncedStates, [true]);
+	t.true(
+		syncTypes.indexOf(messageYjsSyncStep2) <
+			syncTypes.lastIndexOf(messageYjsUpdate),
+		`sync messages received: ${syncTypes.join(",")}`,
+	);
 });

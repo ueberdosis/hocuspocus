@@ -6,6 +6,7 @@ import {
 	messageYjsSyncStep2,
 	readSyncMessage,
 } from "y-protocols/sync";
+import * as Y from "yjs";
 import type { HocuspocusProvider } from "./HocuspocusProvider.ts";
 import type { IncomingMessage } from "./IncomingMessage.ts";
 import { OutgoingMessage } from "./OutgoingMessage.ts";
@@ -69,14 +70,20 @@ export class MessageReceiver {
 				console.error(`Can’t apply message of unknown type: ${type}`);
 		}
 
+		// A SyncStep2 reply holds the document as it is now.
+		const sentState =
+			syncMessageType === messageYjsSyncStep1
+				? Y.snapshot(provider.document)
+				: undefined;
+
 		// Reply
 		if (message.length() > emptyMessageLength + 1) {
 			// length of documentName (considered in emptyMessageLength plus length of yjs sync type, set in applySyncMessage)
 			// @ts-expect-error
 			provider.send(OutgoingMessage, { encoder: message.encoder });
 
-			if (syncMessageType === messageYjsSyncStep1) {
-				provider.syncStepTwoSent();
+			if (sentState) {
+				provider.syncStepTwoSent(sentState);
 			}
 		}
 	}

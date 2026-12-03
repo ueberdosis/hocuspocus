@@ -646,9 +646,19 @@ export class HocuspocusProvider extends EventEmitter {
 	/**
 	 * Called once this provider has sent its SyncStep2 on the current
 	 * connection. Document updates are sent from now on.
+	 *
+	 * `sentState` is the document the SyncStep2 was encoded from. Changes
+	 * made while it was being sent are not in it, so they go out as an update.
 	 */
-	syncStepTwoSent() {
+	syncStepTwoSent(sentState: Y.Snapshot) {
 		this.hasSentSyncStepTwo = true;
+
+		if (!Y.equalSnapshots(sentState, Y.snapshot(this.document))) {
+			this.documentUpdateHandler(
+				Y.encodeStateAsUpdate(this.document, Y.encodeStateVector(sentState.sv)),
+				null,
+			);
+		}
 	}
 
 	onClose() {
