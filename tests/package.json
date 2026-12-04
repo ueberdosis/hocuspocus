@@ -16,7 +16,7 @@
 		"@hocuspocus/transformer": "workspace:^",
 		"redis": "^4.7.1",
 		"sinon": "^12.0.1",
-		"ws": "^8.21.0",
+		"ws": "^8.23.1",
 		"yjs": "^13.6.29"
 	},
 	"devDependencies": {
