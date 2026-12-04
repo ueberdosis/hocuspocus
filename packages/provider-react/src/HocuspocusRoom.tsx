@@ -17,6 +17,7 @@ const EVENT_PROP_MAP: Record<string, keyof HocuspocusProviderEvents> = {
 	onStatus: "status",
 	onSynced: "synced",
 	onUnsyncedChanges: "unsyncedChanges",
+	onUpdateRefused: "updateRefused",
 	onMessage: "message",
 	onOutgoingMessage: "outgoingMessage",
 	onStateless: "stateless",

@@ -55,6 +55,7 @@ export interface HocuspocusProviderEvents {
 	status: onStatusParameters;
 	synced: onSyncedParameters;
 	unsyncedChanges: onUnsyncedChangesParameters;
+	updateRefused: undefined;
 	message: onMessageParameters;
 	outgoingMessage: onOutgoingMessageParameters;
 	stateless: onStatelessParameters;
@@ -112,6 +113,7 @@ export interface HocuspocusRoomProps {
 	onStatus?: (data: onStatusParameters) => void;
 	onSynced?: (data: onSyncedParameters) => void;
 	onUnsyncedChanges?: (data: onUnsyncedChangesParameters) => void;
+	onUpdateRefused?: () => void;
 	onMessage?: (data: onMessageParameters) => void;
 	onOutgoingMessage?: (data: onOutgoingMessageParameters) => void;
 	onStateless?: (data: onStatelessParameters) => void;
