@@ -93,8 +93,7 @@ export class Throttle implements Extension {
 
 		const forwardedFor = request.headers.get("x-forwarded-for");
 		if (forwardedFor) {
-			// Take the first hop only so proxy chains share one stable client bucket.
-			return forwardedFor.split(",")[0]?.trim() || "";
+			return forwardedFor.trim();
 		}
 
 		return "";

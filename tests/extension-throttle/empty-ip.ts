@@ -30,6 +30,17 @@ const getPayloadWithRealIp = (ip: string) => {
   } as unknown as onConnectPayload
 }
 
+const getPayloadWithBothIpHeaders = (realIp: string, forwardedFor: string) => {
+  return {
+    request: {
+      headers: new Headers({
+        'x-real-ip': realIp,
+        'x-forwarded-for': forwardedFor,
+      }),
+    },
+  } as unknown as onConnectPayload
+}
+
 test('does not throttle or ban when no proxy IP headers are present', async t => {
   const throttle = new Throttle({ throttle: 2, banTime: 5 })
   t.teardown(() => throttle.onDestroy())
@@ -43,24 +54,47 @@ test('does not throttle or ban when no proxy IP headers are present', async t =>
   t.false(throttle.isBanned(''))
 })
 
-test('uses the first hop from x-forwarded-for', async t => {
+test('uses the whole x-forwarded-for header as the key', async t => {
   const throttle = new Throttle({ throttle: 2, banTime: 5 })
   t.teardown(() => throttle.onDestroy())
 
-  const payload = getPayloadWithForwardedFor('203.0.113.10, 10.0.0.1, 192.168.0.1')
+  const header = '203.0.113.10, 10.0.0.1, 192.168.0.1'
+  const payload = getPayloadWithForwardedFor(header)
+
+  await throttle.onConnect(payload)
+  await throttle.onConnect(payload)
+
+  t.is(throttle.connectionsByIp.get(header)!.length, 2)
+  t.false(throttle.connectionsByIp.has('203.0.113.10'))
+  t.false(throttle.connectionsByIp.has('10.0.0.1'))
+
+  try {
+    await throttle.onConnect(payload)
+    t.fail()
+  } catch {
+    t.true(throttle.isBanned(header))
+  }
+})
+
+test('uses x-real-ip when both proxy headers are present', async t => {
+  const throttle = new Throttle({ throttle: 2, banTime: 5 })
+  t.teardown(() => throttle.onDestroy())
+
+  const payload = getPayloadWithBothIpHeaders('203.0.113.10', '198.51.100.7, 10.0.0.1')
 
   await throttle.onConnect(payload)
   await throttle.onConnect(payload)
 
   t.is(throttle.connectionsByIp.get('203.0.113.10')!.length, 2)
-  t.false(throttle.connectionsByIp.has('10.0.0.1'))
-  t.false(throttle.connectionsByIp.has('203.0.113.10, 10.0.0.1, 192.168.0.1'))
+  t.false(throttle.connectionsByIp.has('198.51.100.7'))
+  t.false(throttle.connectionsByIp.has('198.51.100.7, 10.0.0.1'))
 
   try {
     await throttle.onConnect(payload)
     t.fail()
   } catch {
     t.true(throttle.isBanned('203.0.113.10'))
+    t.false(throttle.isBanned('198.51.100.7, 10.0.0.1'))
   }
 })
 

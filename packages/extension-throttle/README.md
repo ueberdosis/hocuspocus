@@ -39,7 +39,7 @@ new Throttle({
 
 Pass `throttle: false` (or `null`) to effectively disable the limiter without removing the extension.
 
-Connections without a resolvable client IP (`x-real-ip` / first hop of `x-forwarded-for`) are not throttled. Provide a custom `getIp` callback when your runtime exposes the peer address differently:
+Connections without a resolvable client IP (`x-real-ip` / `x-forwarded-for`) are not throttled. These headers can be forged by clients unless your reverse proxy overwrites them. Provide a custom `getIp` callback when your runtime exposes the peer address differently, or when you need to extract the client IP yourself:
 
 ```js
 new Throttle({
