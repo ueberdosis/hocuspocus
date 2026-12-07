@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.10.0](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **provider:** don't detach the provider that replaced a failed one ([#1243](https://github.com/ueberdosis/hocuspocus/issues/1243)) ([97d9095](https://github.com/ueberdosis/hocuspocus/commit/97d909558dd2119ed65e1f72172f8b430d2403d2))
+
+
+### Features
+
+* **provider:** add authenticate() to retry auth on the open socket ([#1214](https://github.com/ueberdosis/hocuspocus/issues/1214)) ([3eab8d7](https://github.com/ueberdosis/hocuspocus/commit/3eab8d7a3092b82a02843872ec858bbec6080627))
+
+
+
+
+
 # [4.9.0](https://github.com/ueberdosis/hocuspocus/compare/v4.8.0...v4.9.0) (2026-11-20)
 
 
