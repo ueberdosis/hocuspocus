@@ -675,6 +675,10 @@ export class Hocuspocus<Context = any> {
 		// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/resolve
 		let chain = Promise.resolve();
 
+		// A rejection travels through the catch handler of every extension that
+		// follows the failing one, so remember that it was already logged.
+		let logged = false;
+
 		extensions
 			// get me all extensions which have the given hook
 			.filter((extension) => typeof extension[name] === "function")
@@ -686,7 +690,8 @@ export class Hocuspocus<Context = any> {
 						// Log the error itself, so its stack shows where it was thrown. A
 						// SkipFurtherHooksError ends the chain on purpose, so its message is
 						// enough.
-						if (error?.message) {
+						if (error?.message && !logged) {
+							logged = true;
 							console.error(
 								`[${name}]`,
 								error instanceof SkipFurtherHooksError ? error.message : error,
