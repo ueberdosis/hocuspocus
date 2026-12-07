@@ -1,20 +1,32 @@
-# This workflow will run tests using node and then publish a package to GitHub Packages when a release is created
-# For more information see: https://help.github.com/actions/language-and-framework-guides/publishing-nodejs-packages
+# Opens a version PR when changesets land on main, and publishes to npm when that PR is merged.
+# See .changeset/README.md for the release process.
 
 name: Publish to NPM
 
 on:
   push:
-    tags:
-      - '*'
+    branches:
+      - main
+      - next
 
 permissions:
-  id-token: write
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  # Never cancel a run that may be publishing.
+  cancel-in-progress: false
+
 jobs:
-  publish-npm:
+  release:
+    name: Version PR or publish
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # push the version branch, create the GitHub release and its tag
+      pull-requests: write # open the version PR
+      id-token: write # npm trusted publishing and provenance
+
     steps:
       - uses: actions/checkout@v7
 
@@ -22,14 +34,47 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org/
           cache: 'pnpm'
 
+      # Trusted publishing needs npm >= 11.5.1. Pinned like in ueberdosis/tiptap.
+      - name: Update npm for trusted publishing
+        run: npm install -g npm@11.6.2
+
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm publish:latest
-        if: "!contains(github.ref, '-rc.')"
+      # Outside pre mode, a publish from `next` would go out under the `latest` dist-tag.
+      - name: Require pre mode outside main
+        if: github.ref_name != 'main'
+        run: |
+          if [ ! -f .changeset/pre.json ]; then
+            echo "::error::${{ github.ref_name }} publishes pre-releases only. Run 'pnpm changeset pre enter next' first."
+            exit 1
+          fi
 
-      - run: pnpm publish:pre
-        if: "contains(github.ref, '-rc.')"
+      - name: Create version PR or publish
+        id: changesets
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          publish-script: pnpm release
+          commit-message: 'chore(release): publish a new version'
+          pr-title: 'chore(release): publish a new version'
+          # The vX.Y.Z tag and GitHub release are created below, not one per package.
+          create-github-releases: false
+          push-git-tags: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true
+
+      - name: Create GitHub release
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(node -p "require('./packages/server/package.json').version")"
+          prerelease=()
+          if [[ "$version" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --generate-notes "${prerelease[@]}"
