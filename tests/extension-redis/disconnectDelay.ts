@@ -177,9 +177,11 @@ test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t
 		);
 	});
 
-	// ...and the unload still waits.
+	// ...and the unload still waits. Measured from start, not storedAt: the
+	// timer counts from the event loop's cached time, which can be a few ms
+	// behind storedAt.
 	t.false(server.documents.has("shared-doc"));
-	t.true((unloadedAt as number) - (storedAt as number) >= disconnectDelay);
+	t.true((unloadedAt as number) - start >= disconnectDelay);
 
 	await held.disconnect();
 });
