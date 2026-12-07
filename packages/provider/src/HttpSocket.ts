@@ -39,8 +39,15 @@ type StreamItem = { comment: string } | StreamEvent;
 /** Replaces the deadline of a request with one `timeout` ms from now. */
 type Watchdog = (timeout: number) => void;
 
-/** Receives the response of a request. */
-type Consume<T> = (response: Response, watchdog: Watchdog) => Promise<T>;
+/**
+ * Receives the response of a request, and the signal that aborts it when the
+ * socket closes or the deadline passes.
+ */
+type Consume<T> = (
+	response: Response,
+	watchdog: Watchdog,
+	signal: AbortSignal,
+) => Promise<T>;
 
 /** A run of failed requests in one direction. */
 interface RetryState {
@@ -118,27 +125,49 @@ function createEventStreamParser(
 
 /**
  * Read the body of a downstream response to its end and report its items.
- * `onChunk` runs after every chunk of the body.
+ * `onChunk` runs after every chunk of the body. Fails with the reason of
+ * `signal` once it aborts.
+ *
+ * The reader is cancelled here instead of trusting `fetch` to error the body:
+ * Node's `fetch` reaches a body it has returned only through its own
+ * `Request`, and once that is garbage collected the abort is lost and a
+ * stalled stream is read forever (nodejs/undici#6070).
  */
 async function readItems(
 	response: Response,
+	signal: AbortSignal,
 	onItem: (item: StreamItem) => void,
 	onChunk: () => void,
 ): Promise<void> {
 	if (!response.body) {
 		throw new Error("Response without a body");
 	}
+	if (signal.aborted) {
+		throw signal.reason;
+	}
 
 	const parse = createEventStreamParser(onItem);
 	const reader = response.body.getReader();
+	const cancel = () => {
+		reader.cancel(signal.reason).catch(() => {});
+	};
+	signal.addEventListener("abort", cancel, { once: true });
 	const decoder = new TextDecoder();
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) {
-			return;
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			// A cancelled reader reports the end of the body.
+			if (signal.aborted) {
+				throw signal.reason;
+			}
+			if (done) {
+				return;
+			}
+			parse(decoder.decode(value, { stream: true }));
+			onChunk();
 		}
-		parse(decoder.decode(value, { stream: true }));
-		onChunk();
+	} finally {
+		signal.removeEventListener("abort", cancel);
 	}
 }
 
@@ -378,7 +407,7 @@ export class HttpSocket {
 				redirect: "error",
 				signal: controller.signal,
 			});
-			return await consume(response, watchdog);
+			return await consume(response, watchdog, controller.signal);
 		} finally {
 			clearTimeout(timer);
 			// Releases a response body that was not read to its end.
@@ -599,8 +628,10 @@ export class HttpSocket {
 	 */
 	private async stream(): Promise<void> {
 		try {
-			await this.requestDownstream(this.connectTimeout, (response, watchdog) =>
-				this.readStream(response, watchdog),
+			await this.requestDownstream(
+				this.connectTimeout,
+				(response, watchdog, signal) =>
+					this.readStream(response, watchdog, signal),
 			);
 		} catch (error) {
 			this.retry(this.downstreamRetry, error, () => this.stream());
@@ -617,6 +648,7 @@ export class HttpSocket {
 	private async readStream(
 		response: Response,
 		watchdog: Watchdog,
+		signal: AbortSignal,
 	): Promise<never> {
 		await this.checkStatus(response, 200);
 		// A server without the HTTP transports answers with a greeting.
@@ -633,6 +665,7 @@ export class HttpSocket {
 
 		await readItems(
 			response,
+			signal,
 			(item) => {
 				if (!("comment" in item)) {
 					this.handleEvent(item);
@@ -680,7 +713,8 @@ export class HttpSocket {
 				this.key === ""
 					? this.connectTimeout
 					: this.heartbeatInterval + this.connectTimeout,
-				(response, watchdog) => this.readPoll(response, watchdog),
+				(response, watchdog, signal) =>
+					this.readPoll(response, watchdog, signal),
 			);
 			this.resetRetry(this.downstreamRetry);
 		} catch (error) {
@@ -696,12 +730,14 @@ export class HttpSocket {
 	private async readPoll(
 		response: Response,
 		watchdog: Watchdog,
+		signal: AbortSignal,
 	): Promise<void> {
 		await this.checkStatus(response, 200);
 
 		let items = 0;
 		await readItems(
 			response,
+			signal,
 			(item) => {
 				items += 1;
 				if (!("comment" in item)) {

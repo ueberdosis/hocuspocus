@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import {
 	HocuspocusProviderWebsocket,
 	type HocuspocusProviderWebsocketConfiguration,
@@ -14,6 +16,10 @@ import {
 	waitForSynced,
 } from "../utils/index.ts";
 import { retryableAssertion } from "../utils/retryableAssertion.ts";
+
+// The test with a garbage collection needs `gc`.
+setFlagsFromString("--expose-gc");
+const collectGarbage: () => void = runInNewContext("gc");
 
 const chain = {
 	transports: ["websocket", "sse", "polling"],
@@ -122,6 +128,28 @@ for (const { eventStreams, expected } of proxyCases) {
 		t.is(provider.configuration.websocketProvider.transport, expected);
 	});
 }
+
+test("an event stream that stalls falls back to polling after a garbage collection", async (t) => {
+	const hocuspocus = await newHocuspocus(t, { httpFallback: true });
+	const proxy = await newHttpProxy(t, hocuspocus, { eventStreams: "stall" });
+	const provider = newHocuspocusProvider(
+		t,
+		hocuspocus,
+		{},
+		{ url: proxy.webSocketURL, ...chain },
+	);
+
+	// Node's `fetch` loses the abort of a body it has returned once its
+	// `Request` is garbage collected. Collect while the stream stalls, before
+	// its deadline (`connectTimeout`) passes.
+	for (let collected = 0; collected < 4; collected += 1) {
+		await sleep(200);
+		collectGarbage();
+	}
+
+	await waitForSynced(provider);
+	t.is(provider.configuration.websocketProvider.transport, "polling");
+});
 
 test("a WebSocket that works stays the transport", async (t) => {
 	const hocuspocus = await newHocuspocus(t, { httpFallback: true });
