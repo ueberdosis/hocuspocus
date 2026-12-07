@@ -142,3 +142,25 @@ test('runs onDisconnect only once when a client disconnects with awareness set a
 
   t.is(calls.length, 1)
 })
+
+test('still runs close callbacks and unloads document when onDisconnect rejects', async t => {
+  await new Promise(async resolve => {
+    const server = await newHocuspocus(t, {
+      unloadImmediately: true,
+      async onDisconnect() {
+        throw new Error('onDisconnect failure')
+      },
+      async afterUnloadDocument() {
+        t.is(server.getDocumentsCount(), 0)
+        resolve('done')
+      },
+    })
+
+    const provider = newHocuspocusProvider(t, server, {
+      onConnect() {
+        provider.configuration.websocketProvider.disconnect()
+        provider.disconnect()
+      },
+    })
+  })
+})

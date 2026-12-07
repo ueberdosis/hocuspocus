@@ -126,6 +126,59 @@ test("delays a direct connection until another instance that has the document sy
 	await held.disconnect();
 });
 
+test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t) => {
+	const prefix = `extension-redis/disconnectDelay-storeDelay-${crypto.randomUUID()}`;
+	let unloadedAt: number | undefined;
+	const newServer = (afterUnloadDocument?: () => Promise<void>) =>
+		newHocuspocus(t, {
+			extensions: [
+				new Redis({
+					...redisConnectionSettings,
+					prefix,
+					disconnectDelay,
+					storeDelay: 0,
+				}),
+			],
+			...(afterUnloadDocument && { afterUnloadDocument }),
+		});
+	const server = await newServer(async () => {
+		unloadedAt = Date.now();
+	});
+	const anotherServer = await newServer();
+
+	const held = await anotherServer.openDirectConnection("shared-doc");
+
+	const direct = await server.openDirectConnection("shared-doc");
+	await direct.transact((doc) => {
+		doc.getMap("config").set("foo", "bar");
+	});
+
+	const start = Date.now();
+	await direct.disconnect();
+
+	// The store no longer waits for the peer...
+	t.true(Date.now() - start < disconnectDelay);
+	t.true(server.documents.has("shared-doc"));
+
+	// ...which still receives the change...
+	await retryableAssertion(t, (tt) => {
+		tt.is(
+			anotherServer.documents.get("shared-doc")?.getMap("config").get("foo"),
+			"bar",
+		);
+	});
+
+	// ...and the unload still waits. Time the unload itself, not when the
+	// polling below first sees it.
+	await retryableAssertion(t, (tt) => {
+		tt.not(unloadedAt, undefined);
+	});
+	t.false(server.documents.has("shared-doc"));
+	t.true((unloadedAt as number) - start >= disconnectDelay);
+
+	await held.disconnect();
+});
+
 test("does not lose a write to an instance that is loading the document concurrently", async (t) => {
 	const prefix = `extension-redis/disconnectDelay-loading-${crypto.randomUUID()}`;
 	// Persistence that overwrites the stored state, like extension-database.
