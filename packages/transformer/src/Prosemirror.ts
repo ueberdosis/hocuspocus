@@ -1,5 +1,4 @@
 import { Doc, applyUpdate, encodeStateAsUpdate } from "yjs";
-// @ts-expect-error
 import { yDocToProsemirrorJSON, prosemirrorJSONToYDoc } from "y-prosemirror";
 import { Schema } from "@tiptap/pm/model";
 import type { Transformer } from "./types.ts";

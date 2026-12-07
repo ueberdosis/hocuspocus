@@ -249,7 +249,9 @@ export class HocuspocusProviderWebsocket extends EventEmitter {
 
 	detach(provider: HocuspocusProvider) {
 		const key = provider.effectiveName;
-		if (this.configuration.providerMap.has(key)) {
+		// The key may belong to a provider that replaced this one in attach().
+		// Closing it would detach that provider from the document instead.
+		if (this.configuration.providerMap.get(key) === provider) {
 			provider.send(CloseMessage, {
 				documentName: key,
 			});

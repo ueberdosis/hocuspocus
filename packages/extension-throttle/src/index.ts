@@ -5,6 +5,12 @@ export interface ThrottleConfiguration {
 	consideredSeconds: number; // how many seconds to consider (default is last 60 seconds from the current connection attempt)
 	banTime: number; // for how long to ban after receiving too many requests (in minutes!)
 	cleanupInterval: number; // how often to clean up the records of IPs (this won't delete ips that are still blocked or recent enough by `consideredSeconds`)
+	/**
+	 * Optional callback to resolve a client IP from the connect payload.
+	 * Useful for custom runtimes (e.g. Bun) or non-standard proxy headers.
+	 * Return an empty string or undefined to skip throttling for that connection.
+	 */
+	getIp?: (data: onConnectPayload) => string | undefined;
 }
 
 export class Throttle implements Extension {
@@ -71,6 +77,29 @@ export class Throttle implements Extension {
 	}
 
 	/**
+	 * Resolve the client IP used for throttling.
+	 * Empty / missing IPs must not be bucketed under "" (that would ban all unproxied clients).
+	 */
+	private resolveIp(data: onConnectPayload): string {
+		if (this.configuration.getIp) {
+			return (this.configuration.getIp(data) || "").trim();
+		}
+
+		const { request } = data;
+		const realIp = request.headers.get("x-real-ip");
+		if (realIp) {
+			return realIp.trim();
+		}
+
+		const forwardedFor = request.headers.get("x-forwarded-for");
+		if (forwardedFor) {
+			return forwardedFor.trim();
+		}
+
+		return "";
+	}
+
+	/**
 	 * Throttle requests
 	 * @private
 	 */
@@ -112,15 +141,15 @@ export class Throttle implements Extension {
 	 * @param data
 	 */
 	onConnect(data: onConnectPayload): Promise<any> {
-		const { request } = data;
+		const ip = this.resolveIp(data);
 
-		// get the remote ip address from headers (web standard Request doesn't have socket)
-		const ip =
-			request.headers.get("x-real-ip") ||
-			request.headers.get("x-forwarded-for") ||
-			"";
+		// Skip throttling when no client IP is available (local / unproxied connections).
+		// Bucketing under "" would globally ban every connection without proxy headers.
+		if (!ip) {
+			return Promise.resolve();
+		}
 
 		// throttle the connection
-		return this.throttle(<string>ip) ? Promise.reject() : Promise.resolve();
+		return this.throttle(ip) ? Promise.reject() : Promise.resolve();
 	}
 }

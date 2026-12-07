@@ -95,6 +95,17 @@ export interface Configuration {
 	 */
 	disconnectDelay: number;
 	/**
+	 * The delay `afterStoreDocument` waits after storing a change made on this
+	 * instance (e.g. through a `DirectConnection`), so other instances can sync
+	 * before it continues. Defaults to `disconnectDelay`.
+	 *
+	 * Set it to `0` to remove this wait from direct-connection writes while
+	 * keeping `disconnectDelay` as the grace period before a document unloads.
+	 * Like `disconnectDelay`, the wait is skipped when no other instance is
+	 * subscribed to the document.
+	 */
+	storeDelay?: number;
+	/**
 	 * The maximum time (in ms) `afterLoadDocument` waits for another instance to
 	 * send its state when loading a document that is already open elsewhere.
 	 *
@@ -950,6 +961,13 @@ export class Redis implements Extension {
 				this.pendingAfterStoreDocumentResolves.delete(documentName);
 			}
 
+			const delay =
+				this.configuration.storeDelay ?? this.configuration.disconnectDelay;
+
+			if (delay <= 0) {
+				return;
+			}
+
 			let resolveFunction: () => void = () => {};
 			const delayedPromise = new Promise<void>((resolve) => {
 				resolveFunction = resolve;
@@ -958,7 +976,7 @@ export class Redis implements Extension {
 			const timeout = setTimeout(() => {
 				this.pendingAfterStoreDocumentResolves.delete(documentName);
 				resolveFunction();
-			}, this.configuration.disconnectDelay);
+			}, delay);
 
 			this.pendingAfterStoreDocumentResolves.set(documentName, {
 				timeout,

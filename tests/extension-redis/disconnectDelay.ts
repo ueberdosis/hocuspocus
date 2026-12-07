@@ -126,6 +126,66 @@ test("delays a direct connection until another instance that has the document sy
 	await held.disconnect();
 });
 
+test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t) => {
+	const prefix = `extension-redis/disconnectDelay-storeDelay-${crypto.randomUUID()}`;
+	let storedAt: number | undefined;
+	let unloadedAt: number | undefined;
+	const newServer = (hooks = {}) =>
+		newHocuspocus(t, {
+			extensions: [
+				new Redis({
+					...redisConnectionSettings,
+					prefix,
+					disconnectDelay,
+					storeDelay: 0,
+				}),
+			],
+			...hooks,
+		});
+	// Configuration hooks run after the extensions', so storedAt is when the
+	// Redis store wait is over.
+	const server = await newServer({
+		afterStoreDocument: async () => {
+			storedAt = Date.now();
+		},
+		afterUnloadDocument: async () => {
+			unloadedAt = Date.now();
+		},
+	});
+	const anotherServer = await newServer();
+
+	const held = await anotherServer.openDirectConnection("shared-doc");
+
+	const direct = await server.openDirectConnection("shared-doc");
+	await direct.transact((doc) => {
+		doc.getMap("config").set("foo", "bar");
+	});
+
+	const start = Date.now();
+	// disconnect() unloads right away by default, so it still waits for the
+	// unload, but no longer for the store first.
+	await direct.disconnect();
+
+	// The store no longer waits for the peer...
+	t.true((storedAt as number) - start < 1000);
+
+	// ...which still receives the change...
+	await retryableAssertion(t, (tt) => {
+		tt.is(
+			anotherServer.documents.get("shared-doc")?.getMap("config").get("foo"),
+			"bar",
+		);
+	});
+
+	// ...and the unload still waits. Measured from start, not storedAt: the
+	// timer counts from the event loop's cached time, which can be a few ms
+	// behind storedAt.
+	t.false(server.documents.has("shared-doc"));
+	t.true((unloadedAt as number) - start >= disconnectDelay);
+
+	await held.disconnect();
+});
+
 test("does not lose a write to an instance that is loading the document concurrently", async (t) => {
 	const prefix = `extension-redis/disconnectDelay-loading-${crypto.randomUUID()}`;
 	// Persistence that overwrites the stored state, like extension-database.

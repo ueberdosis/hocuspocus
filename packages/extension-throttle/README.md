@@ -39,6 +39,14 @@ new Throttle({
 
 Pass `throttle: false` (or `null`) to effectively disable the limiter without removing the extension.
 
+Connections without a resolvable client IP (`x-real-ip` / `x-forwarded-for`) are not throttled. These headers can be forged by clients unless your reverse proxy overwrites them. Provide a custom `getIp` callback when your runtime exposes the peer address differently, or when you need to extract the client IP yourself:
+
+```js
+new Throttle({
+  getIp: ({ request }) => request.headers.get("cf-connecting-ip") ?? undefined,
+})
+```
+
 ## Documentation
 
 Full options reference: [tiptap.dev/docs/hocuspocus/server/extensions/throttle](https://tiptap.dev/docs/hocuspocus/server/extensions/throttle).
