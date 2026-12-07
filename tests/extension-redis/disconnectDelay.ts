@@ -128,8 +128,9 @@ test("delays a direct connection until another instance that has the document sy
 
 test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t) => {
 	const prefix = `extension-redis/disconnectDelay-storeDelay-${crypto.randomUUID()}`;
+	let storedAt: number | undefined;
 	let unloadedAt: number | undefined;
-	const newServer = (afterUnloadDocument?: () => Promise<void>) =>
+	const newServer = (hooks = {}) =>
 		newHocuspocus(t, {
 			extensions: [
 				new Redis({
@@ -139,10 +140,17 @@ test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t
 					storeDelay: 0,
 				}),
 			],
-			...(afterUnloadDocument && { afterUnloadDocument }),
+			...hooks,
 		});
-	const server = await newServer(async () => {
-		unloadedAt = Date.now();
+	// Configuration hooks run after the extensions', so storedAt is when the
+	// Redis store wait is over.
+	const server = await newServer({
+		afterStoreDocument: async () => {
+			storedAt = Date.now();
+		},
+		afterUnloadDocument: async () => {
+			unloadedAt = Date.now();
+		},
 	});
 	const anotherServer = await newServer();
 
@@ -155,11 +163,11 @@ test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t
 
 	const start = Date.now();
 	// disconnect() unloads right away by default, so it still waits for the
-	// unload, but no longer for the store first: one disconnectDelay, not two.
+	// unload, but no longer for the store first.
 	await direct.disconnect();
 
 	// The store no longer waits for the peer...
-	t.true(Date.now() - start < 2 * disconnectDelay);
+	t.true((storedAt as number) - start < 1000);
 
 	// ...which still receives the change...
 	await retryableAssertion(t, (tt) => {
@@ -171,7 +179,7 @@ test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t
 
 	// ...and the unload still waits.
 	t.false(server.documents.has("shared-doc"));
-	t.true((unloadedAt as number) - start >= disconnectDelay);
+	t.true((unloadedAt as number) - (storedAt as number) >= disconnectDelay);
 
 	await held.disconnect();
 });
