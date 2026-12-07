@@ -154,11 +154,12 @@ test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t
 	});
 
 	const start = Date.now();
+	// disconnect() unloads right away by default, so it still waits for the
+	// unload, but no longer for the store first: one disconnectDelay, not two.
 	await direct.disconnect();
 
 	// The store no longer waits for the peer...
-	t.true(Date.now() - start < disconnectDelay);
-	t.true(server.documents.has("shared-doc"));
+	t.true(Date.now() - start < 2 * disconnectDelay);
 
 	// ...which still receives the change...
 	await retryableAssertion(t, (tt) => {
@@ -168,11 +169,7 @@ test("storeDelay: 0 removes the store wait but keeps the unload delay", async (t
 		);
 	});
 
-	// ...and the unload still waits. Time the unload itself, not when the
-	// polling below first sees it.
-	await retryableAssertion(t, (tt) => {
-		tt.not(unloadedAt, undefined);
-	});
+	// ...and the unload still waits.
 	t.false(server.documents.has("shared-doc"));
 	t.true((unloadedAt as number) - start >= disconnectDelay);
 
