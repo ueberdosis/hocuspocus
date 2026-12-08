@@ -9,7 +9,7 @@ in [SECURITY.md](SECURITY.md), not in a public issue.
 
 ## Development setup
 
-You need Node.js 22 or newer, [pnpm](https://pnpm.io) (the version is pinned in `package.json`, so
+You need Node.js 22.13 or newer, [pnpm](https://pnpm.io) (the version is pinned in `package.json`, so
 `corepack enable` picks the right one) and Docker for the Redis tests.
 
 ```bash
@@ -130,16 +130,19 @@ flowchart LR
     C --> D["Release PR on next<br/>4.11.0-next.0, -next.1, ..."]
     D --> E["Published to npm<br/>with the next dist-tag"]
     E --> C
-    D --> F["pnpm changeset pre exit"]
-    F --> G["Merge next into main"]
-    G --> H["Regular release<br/>4.11.0 as latest"]
+    D --> F["Branch from next,<br/>pnpm changeset pre exit"]
+    F --> G["PR from that branch<br/>into main"]
+    G --> H["Release PR on main<br/>4.11.0 as latest"]
 ```
 
 1. On `next`, run `pnpm changeset pre enter next` and commit `.changeset/pre.json`.
 2. Merge pull requests with changesets into `next` as usual. The release pull request on `next` produces
    `-next.N` versions.
-3. When the release is ready, run `pnpm changeset pre exit` on `next`, then merge `next` into `main`. The next release
-   pull request on `main` produces the stable version.
+3. When the release is ready, create a branch from `next`, run `pnpm changeset pre exit` there and open a pull request
+   into `main`. Once it's merged, the release pull request on `main` produces the stable version.
+
+Don't push `pre exit` to `next` itself. The workflow on `next` only runs in pre mode and fails otherwise, so a stable
+version can't be released from `next`.
 
 ## License
 

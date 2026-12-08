@@ -44,12 +44,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Outside pre mode, a publish from `next` would go out under the `latest` dist-tag.
+      # Outside pre mode, a publish from `next` would go out under the `latest` dist-tag. `changeset pre exit` keeps
+      # pre.json with mode "exit", so check the mode, not only whether the file exists.
       - name: Require pre mode outside main
         if: github.ref_name != 'main'
         run: |
-          if [ ! -f .changeset/pre.json ]; then
-            echo "::error::${{ github.ref_name }} publishes pre-releases only. Run 'pnpm changeset pre enter next' first."
+          mode="$(node -p "require('./.changeset/pre.json').mode" 2>/dev/null || true)"
+          if [ "$mode" != "pre" ]; then
+            echo "::error::${{ github.ref_name }} publishes pre-releases only, but .changeset/pre.json is missing or not in pre mode. See CONTRIBUTING.md."
             exit 1
           fi
 
@@ -67,12 +69,25 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
 
+      # Runs whenever there are no pending changesets, not only when this run published, so re-running a workflow whose
+      # release step failed after publishing still creates the release.
       - name: Create GitHub release
-        if: steps.changesets.outputs.published == 'true'
+        if: steps.changesets.outputs.has-changesets == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="$(node -p "require('./packages/server/package.json').version")"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Release v$version already exists."
+            exit 0
+          fi
+          for manifest in packages/*/package.json; do
+            name="$(node -p "const p = require('./$manifest'); p.private ? '' : p.name")"
+            if [ -n "$name" ] && [ "$(npm view "$name@$version" version 2>/dev/null)" != "$version" ]; then
+              echo "$name@$version is not on npm yet, so there is no release to create."
+              exit 0
+            fi
+          done
           prerelease=()
           if [[ "$version" == *-* ]]; then
             prerelease=(--prerelease)
