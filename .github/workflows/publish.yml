@@ -16,6 +16,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
   # Never cancel a run that may be publishing.
   cancel-in-progress: false
+  # Queue every pending run. By default a new pending run cancels the older one, so the run for a release PR merge
+  # could be skipped and its GitHub release never created.
+  queue: max
 
 jobs:
   release:
@@ -89,12 +92,22 @@ jobs:
             echo "::warning::Release v$version is missing, but this commit didn't change the version. Re-run the workflow of the commit that did."
             exit 0
           fi
+          # The commit changed the version and nothing is pending, so every public package must be on npm. Retry because
+          # the registry can lag right after publishing, then fail instead of silently leaving the release missing.
           for manifest in packages/*/package.json; do
             name="$(node -p "const p = require('./$manifest'); p.private ? '' : p.name")"
-            if [ -n "$name" ] && [ "$(npm view "$name@$version" version 2>/dev/null)" != "$version" ]; then
-              echo "$name@$version is not on npm yet, so there is no release to create."
-              exit 0
-            fi
+            [ -n "$name" ] || continue
+            for attempt in 1 2 3 4 5; do
+              found="$(npm view "$name@$version" version 2>&1)" || true
+              [ "$found" = "$version" ] && break
+              if [ "$attempt" = 5 ]; then
+                echo "$found"
+                echo "::error::Could not verify $name@$version on npm, so release v$version was not created. Re-run this workflow once it is on npm."
+                exit 1
+              fi
+              echo "$name@$version not verified on npm yet (attempt $attempt of 5), retrying in 15 seconds."
+              sleep 15
+            done
           done
           prerelease=()
           if [[ "$version" == *-* ]]; then
