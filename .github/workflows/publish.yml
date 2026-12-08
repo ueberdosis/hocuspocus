@@ -1,5 +1,5 @@
 # Opens a version PR when changesets land on main, and publishes to npm when that PR is merged.
-# See .changeset/README.md for the release process.
+# See CONTRIBUTING.md for the release process.
 
 name: Publish to NPM
 
