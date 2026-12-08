@@ -29,6 +29,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the release step compares the version with the parent commit
 
       - uses: pnpm/action-setup@v6.1.1
 
@@ -70,7 +72,8 @@ jobs:
           NPM_CONFIG_PROVENANCE: true
 
       # Runs whenever there are no pending changesets, not only when this run published, so re-running a workflow whose
-      # release step failed after publishing still creates the release.
+      # release step failed after publishing still creates the release. It only creates the release on the commit that
+      # changed the version, so the tag never points at a later commit.
       - name: Create GitHub release
         if: steps.changesets.outputs.has-changesets == 'false'
         env:
@@ -79,6 +82,11 @@ jobs:
           version="$(node -p "require('./packages/server/package.json').version")"
           if gh release view "v$version" >/dev/null 2>&1; then
             echo "Release v$version already exists."
+            exit 0
+          fi
+          previous="$(git show HEAD^:packages/server/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")"
+          if [ "$previous" = "$version" ]; then
+            echo "::warning::Release v$version is missing, but this commit didn't change the version. Re-run the workflow of the commit that did."
             exit 0
           fi
           for manifest in packages/*/package.json; do
