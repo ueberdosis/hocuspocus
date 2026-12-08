@@ -487,6 +487,7 @@ export class ClientConnection<Context = any> {
 		});
 
 		this.documentConnections[rawKey] = connection;
+		connection.sendCurrentAwareness();
 
 		// If the WebSocket has already disconnected (wow, that was fast) – then
 		// immediately call close to cleanup the connection and document in memory.
