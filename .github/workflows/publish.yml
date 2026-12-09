@@ -60,25 +60,34 @@ jobs:
             exit 1
           fi
 
-      - name: Create version PR or publish
-        id: changesets
-        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
-        with:
-          publish-script: pnpm release
-          commit-message: 'chore(release): publish a new version'
-          pr-title: 'chore(release): publish a new version'
-          # The vX.Y.Z tag and GitHub release are created below, not one per package.
-          create-github-releases: false
-          push-git-tags: false
+      # Publishing doesn't depend on pending changesets. changesets/action only publishes when no changesets are left, so
+      # a changeset merged just before the release PR would skip publishing the version that PR merged.
+      - name: Check for versions that aren't on npm yet
+        id: unpublished
+        run: |
+          for manifest in packages/*/package.json; do
+            read -r name version < <(node -p "const p = require('./$manifest'); p.private ? '' : p.name + ' ' + p.version")
+            [ -n "$name" ] || continue
+            # A failed lookup counts as unpublished. `changeset publish` skips versions that are already on npm.
+            if [ "$(npm view "$name@$version" version 2>/dev/null)" != "$version" ]; then
+              echo "$name@$version is not on npm yet."
+              echo "found=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "All package versions are on npm."
+          echo "found=false" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to npm
+        if: steps.unpublished.outputs.found == 'true'
+        run: pnpm release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
 
-      # Runs whenever there are no pending changesets, not only when this run published, so re-running a workflow whose
-      # release step failed after publishing still creates the release. It only creates the release on the commit that
-      # changed the version, so the tag never points at a later commit.
+      # Runs on every push, not only when this run published, so re-running a workflow whose release step failed after
+      # publishing still creates the release. It only creates the release on the commit that changed the version, so the
+      # tag never points at a later commit.
       - name: Create GitHub release
-        if: steps.changesets.outputs.has-changesets == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -92,7 +101,7 @@ jobs:
             echo "::warning::Release v$version is missing, but this commit didn't change the version. Re-run the workflow of the commit that did."
             exit 0
           fi
-          # The commit changed the version and nothing is pending, so every public package must be on npm. Retry because
+          # The commit changed the version and the publish step succeeded, so every public package must be on npm. Retry because
           # the registry can lag right after publishing, then fail instead of silently leaving the release missing.
           for manifest in packages/*/package.json; do
             name="$(node -p "const p = require('./$manifest'); p.private ? '' : p.name")"
@@ -114,3 +123,19 @@ jobs:
             prerelease=(--prerelease)
           fi
           gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --generate-notes "${prerelease[@]}"
+
+      # Opens or updates the release PR when there are changesets. Without changesets it runs the publish script, which
+      # finds nothing left to publish after the steps above. The script stays set because the release PR description
+      # depends on it ("the packages will be published to npm automatically").
+      - name: Create or update the release PR
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          publish-script: pnpm release
+          commit-message: 'chore(release): publish a new version'
+          pr-title: 'chore(release): publish a new version'
+          # The vX.Y.Z tag and GitHub release are created above, not one per package.
+          create-github-releases: false
+          push-git-tags: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true
