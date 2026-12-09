@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.10.0](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0) (2026-12-07)
+
+
+### Features
+
+* **extension-redis:** add storeDelay to decouple the store wait from disconnectDelay ([#1233](https://github.com/ueberdosis/hocuspocus/issues/1233)) ([48d404e](https://github.com/ueberdosis/hocuspocus/commit/48d404e998577763efba987edb878ad06d3e3c0c)), closes [#1226](https://github.com/ueberdosis/hocuspocus/issues/1226)
+
+
+### Performance Improvements
+
+* **extension-redis:** skip disconnectDelay when no other instance has the document ([#1197](https://github.com/ueberdosis/hocuspocus/issues/1197)) ([3c8120b](https://github.com/ueberdosis/hocuspocus/commit/3c8120bc8ef1bc18d07a12d6eba33bbce8c223cf))
+
+
+
+
+
 # [4.9.0](https://github.com/ueberdosis/hocuspocus/compare/v4.8.0...v4.9.0) (2026-11-20)
 
 

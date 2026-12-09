@@ -3,6 +3,33 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.10.0](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **extension-throttle:** skip empty IP and take first x-forwarded-for hop ([#1230](https://github.com/ueberdosis/hocuspocus/issues/1230)) ([722cad4](https://github.com/ueberdosis/hocuspocus/commit/722cad4a3bb12f10d36f8dce19f07fec26d05ac1)), closes [#1227](https://github.com/ueberdosis/hocuspocus/issues/1227)
+* **provider:** don't detach the provider that replaced a failed one ([#1243](https://github.com/ueberdosis/hocuspocus/issues/1243)) ([97d9095](https://github.com/ueberdosis/hocuspocus/commit/97d909558dd2119ed65e1f72172f8b430d2403d2))
+* resolve open dependency vulnerabilities (pnpm audit) ([#1238](https://github.com/ueberdosis/hocuspocus/issues/1238)) ([fd28183](https://github.com/ueberdosis/hocuspocus/commit/fd281831495a9eff8360d49b6ee44e3b655824d7))
+* **server:** destroy the document and run afterUnloadDocument when afterLoadDocument throws ([#1186](https://github.com/ueberdosis/hocuspocus/issues/1186)) ([c5860d6](https://github.com/ueberdosis/hocuspocus/commit/c5860d669fdeb1b48e6ef2e3efd458ec11603144))
+* **server:** handle rejected onDisconnect hooks ([#1232](https://github.com/ueberdosis/hocuspocus/issues/1232)) ([e4c890a](https://github.com/ueberdosis/hocuspocus/commit/e4c890a4fabe05bfb038f498cf181832b687d7de))
+* **server:** let destroy() finish after a failed store ([#1194](https://github.com/ueberdosis/hocuspocus/issues/1194)) ([4c4ccad](https://github.com/ueberdosis/hocuspocus/commit/4c4ccad2c8a9907d7402257f848f2d18cb714027))
+
+
+### Features
+
+* **extension-redis:** add storeDelay to decouple the store wait from disconnectDelay ([#1233](https://github.com/ueberdosis/hocuspocus/issues/1233)) ([48d404e](https://github.com/ueberdosis/hocuspocus/commit/48d404e998577763efba987edb878ad06d3e3c0c)), closes [#1226](https://github.com/ueberdosis/hocuspocus/issues/1226)
+* **provider:** add authenticate() to retry auth on the open socket ([#1214](https://github.com/ueberdosis/hocuspocus/issues/1214)) ([3eab8d7](https://github.com/ueberdosis/hocuspocus/commit/3eab8d7a3092b82a02843872ec858bbec6080627))
+
+
+### Performance Improvements
+
+* **extension-redis:** skip disconnectDelay when no other instance has the document ([#1197](https://github.com/ueberdosis/hocuspocus/issues/1197)) ([3c8120b](https://github.com/ueberdosis/hocuspocus/commit/3c8120bc8ef1bc18d07a12d6eba33bbce8c223cf))
+
+
+
+
+
 # [4.9.0](https://github.com/ueberdosis/hocuspocus/compare/v4.8.0...v4.9.0) (2026-11-20)
 
 

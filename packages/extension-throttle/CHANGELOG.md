@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.10.0](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **extension-throttle:** skip empty IP and take first x-forwarded-for hop ([#1230](https://github.com/ueberdosis/hocuspocus/issues/1230)) ([722cad4](https://github.com/ueberdosis/hocuspocus/commit/722cad4a3bb12f10d36f8dce19f07fec26d05ac1)), closes [#1227](https://github.com/ueberdosis/hocuspocus/issues/1227)
+
+
+
+
+
 # [4.9.0](https://github.com/ueberdosis/hocuspocus/compare/v4.8.0...v4.9.0) (2026-11-20)
 
 **Note:** Version bump only for package @hocuspocus/extension-throttle

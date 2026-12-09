@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.10.0](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* resolve open dependency vulnerabilities (pnpm audit) ([#1238](https://github.com/ueberdosis/hocuspocus/issues/1238)) ([fd28183](https://github.com/ueberdosis/hocuspocus/commit/fd281831495a9eff8360d49b6ee44e3b655824d7))
+
+
+
+
+
 # [4.9.0](https://github.com/ueberdosis/hocuspocus/compare/v4.8.0...v4.9.0) (2026-11-20)
 
 **Note:** Version bump only for package @hocuspocus/transformer
