@@ -62,6 +62,7 @@ jobs:
 
       # Publishing doesn't depend on pending changesets. changesets/action only publishes when no changesets are left, so
       # a changeset merged just before the release PR would skip publishing the version that PR merged.
+      # Only the commit that changed the version publishes, so all packages of a version are built from the same commit.
       - name: Check for versions that aren't on npm yet
         id: unpublished
         run: |
@@ -70,12 +71,17 @@ jobs:
             [ -n "$name" ] || continue
             # A failed lookup counts as unpublished. `changeset publish` skips versions that are already on npm.
             if [ "$(npm view "$name@$version" version 2>/dev/null)" != "$version" ]; then
+              # Empty for a package that's new in this commit.
+              previous="$(git show "HEAD^:$manifest" 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || true)"
+              if [ "$previous" = "$version" ]; then
+                echo "::warning::$name@$version is not on npm, but this commit didn't change the version. Re-run the workflow of the commit that did."
+                break
+              fi
               echo "$name@$version is not on npm yet."
               echo "found=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
-          echo "All package versions are on npm."
           echo "found=false" >> "$GITHUB_OUTPUT"
 
       - name: Publish to npm
@@ -124,18 +130,27 @@ jobs:
           fi
           gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --generate-notes "${prerelease[@]}"
 
-      # Opens or updates the release PR when there are changesets. Without changesets it runs the publish script, which
-      # finds nothing left to publish after the steps above. The script stays set because the release PR description
-      # depends on it ("the packages will be published to npm automatically").
+      # Opens or updates the release PR when there are changesets. No publish script: publishing only happens above, so a
+      # later commit never publishes missing packages of an earlier version.
       - name: Create or update the release PR
+        id: release-pr
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          publish-script: pnpm release
           commit-message: 'chore(release): publish a new version'
           pr-title: 'chore(release): publish a new version'
-          # The vX.Y.Z tag and GitHub release are created above, not one per package.
-          create-github-releases: false
-          push-git-tags: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_CONFIG_PROVENANCE: true
+
+      # Without a publish script, changesets/action tells maintainers to publish to npm themselves. Merging publishes.
+      - name: Fix the release PR description
+        if: steps.release-pr.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.release-pr.outputs.pr-number }}
+        run: |
+          body="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .body)"
+          old='publish to npm yourself or [setup this action to publish automatically](https://github.com/changesets/action#with-publishing)'
+          new='the packages will be published to npm automatically'
+          if [[ "$body" == *"$old"* ]]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" -f body="${body/"$old"/"$new"}" >/dev/null
+          fi

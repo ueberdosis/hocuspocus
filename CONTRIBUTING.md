@@ -74,14 +74,21 @@ If a pull request is missing a changeset, a maintainer can add one before mergin
 Nobody publishes from their machine. The [Publish workflow](.github/workflows/publish.yml) runs on every push to
 `main` and does two things:
 
-1. If the package versions on `main` aren't on npm yet, which happens after a release pull request is merged, it
-   builds and publishes them and creates the `vX.Y.Z` GitHub release.
+1. On the commit that merges a release pull request, it builds and publishes the new versions to npm and creates the
+   `vX.Y.Z` GitHub release.
 2. If there are changesets on `main`, it opens or updates a pull request called
    **"chore(release): publish a new version"**. That pull request bumps the versions, writes the CHANGELOGs and deletes
    the changesets.
 
-A changeset that lands just before the release pull request is merged doesn't block the release. The merged versions
-are still published, and the late changeset goes into the next release pull request.
+**Before merging the release pull request,** check that it includes every changeset merged to `main`. The workflow
+updates it after each merge, so wait until that run has finished. Code merged before the release pull request is part
+of the release, so a breaking change that's missing from it would ship in a patch or minor version. If a late changeset
+slips in anyway, the merged versions are still published and the late changeset goes into the next release pull
+request.
+
+**If publishing or creating the GitHub release fails,** fix the cause and re-run the Publish workflow run of the
+release pull request's merge commit. Later runs don't publish packages or create releases for an earlier version, so
+every package and the tag of a version come from the same commit.
 
 ```mermaid
 flowchart TD
