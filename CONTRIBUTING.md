@@ -86,9 +86,17 @@ of the release, so a breaking change that's missing from it would ship in a patc
 slips in anyway, the merged versions are still published and the late changeset goes into the next release pull
 request.
 
-**If publishing or creating the GitHub release fails,** fix the cause and re-run the Publish workflow run of the
-release pull request's merge commit. Later runs don't publish packages or create releases for an earlier version, so
-every package and the tag of a version come from the same commit.
+**If publishing or creating the GitHub release fails,** later runs won't finish it: they don't publish packages or
+create releases for an earlier version, so every package and the tag of a version come from the same commit.
+
+- For a temporary failure, like a registry or network error, re-run the Publish workflow run of the release pull
+  request's merge commit.
+- If the fix needs a change to the code or the workflow, a re-run would build the same commit again. Merge the fix
+  with a changeset instead. The next release pull request bumps all packages to a new version, and merging it
+  publishes that version.
+- Packages of the failed version that already reached npm stay there, because npm doesn't allow publishing a version
+  twice. Deprecate them with `npm deprecate "@hocuspocus/<package>@<version>" "Incomplete release, use <new version>"`
+  so nobody installs a mix of versions. The failed version gets no GitHub release.
 
 ```mermaid
 flowchart TD
