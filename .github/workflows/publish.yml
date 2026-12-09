@@ -66,6 +66,10 @@ jobs:
       - name: Check for versions that aren't on npm yet
         id: unpublished
         run: |
+          # Check every package first: `changeset publish` publishes all missing versions, so a single package left over
+          # from an earlier commit must block publishing.
+          found=false
+          stale=false
           for manifest in packages/*/package.json; do
             read -r name version < <(node -p "const p = require('./$manifest'); p.private ? '' : p.name + ' ' + p.version")
             [ -n "$name" ] || continue
@@ -75,14 +79,18 @@ jobs:
               previous="$(git show "HEAD^:$manifest" 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || true)"
               if [ "$previous" = "$version" ]; then
                 echo "::warning::$name@$version is not on npm, but this commit didn't change the version. Re-run the workflow of the commit that did."
-                break
+                stale=true
+              else
+                echo "$name@$version is not on npm yet."
+                found=true
               fi
-              echo "$name@$version is not on npm yet."
-              echo "found=true" >> "$GITHUB_OUTPUT"
-              exit 0
             fi
           done
-          echo "found=false" >> "$GITHUB_OUTPUT"
+          if [ "$stale" = true ]; then
+            echo "Not publishing, because some missing versions come from an earlier commit."
+            found=false
+          fi
+          echo "found=$found" >> "$GITHUB_OUTPUT"
 
       - name: Publish to npm
         if: steps.unpublished.outputs.found == 'true'
