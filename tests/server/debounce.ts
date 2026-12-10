@@ -29,3 +29,33 @@ test("maxDebounce does not queue an execution per call while a slow execution is
 	// every call during the slow execution queues another run (~25 executions).
 	t.true(executions <= 8, `executed ${executions} times, expected ~5`);
 });
+
+test("a failed execution does not block later executions for the same id", async (t) => {
+	const { debounce, isCurrentlyExecuting } = useDebounce();
+
+	await t.throwsAsync(
+		debounce(
+			"doc",
+			async () => {
+				throw new Error("store failed");
+			},
+			0,
+			0,
+		),
+		{ message: "store failed" },
+	);
+
+	t.false(isCurrentlyExecuting("doc"));
+
+	let ran = false;
+	await debounce(
+		"doc",
+		async () => {
+			ran = true;
+		},
+		0,
+		0,
+	);
+
+	t.true(ran);
+});
