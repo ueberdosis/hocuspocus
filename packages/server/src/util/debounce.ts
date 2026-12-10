@@ -24,8 +24,9 @@ export const useDebounce = () => {
 		const run = async () => {
 			timers.delete(id);
 
-			if (runningExecutions.has(id)) {
-				// wait for previous execution to finish, whether it failed or not
+			// wait for previous executions to finish, whether they failed or not;
+			// recheck since another resumed call may have started a new one
+			while (runningExecutions.has(id)) {
 				await runningExecutions.get(id)?.catch(() => {});
 			}
 

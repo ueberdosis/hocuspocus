@@ -59,3 +59,32 @@ test("a failed execution does not block later executions for the same id", async
 
 	t.true(ran);
 });
+
+test("calls waiting on a failed execution do not run concurrently", async (t) => {
+	const { debounce } = useDebounce();
+
+	let active = 0;
+	let maxActive = 0;
+	const slow = async () => {
+		active += 1;
+		maxActive = Math.max(maxActive, active);
+		await sleep(30);
+		active -= 1;
+	};
+
+	const a = debounce(
+		"doc",
+		async () => {
+			await sleep(30);
+			throw new Error("fail");
+		},
+		0,
+		0,
+	).catch(() => {});
+	await sleep(5);
+	const b = debounce("doc", slow, 0, 0);
+	const c = debounce("doc", slow, 0, 0);
+	await Promise.all([a, b, c]);
+
+	t.is(maxActive, 1);
+});
