@@ -31,6 +31,10 @@ const ws = crossws({
 		message(peer, message) {
 			(peer as any)._hocuspocus?.handleMessage(message.uint8Array());
 		},
+		pong(peer) {
+			// Count pongs as activity so silent clients are not timed out
+			(peer as any)._hocuspocus?.touch();
+		},
 		close(peer, event) {
 			(peer as any)._hocuspocus?.handleClose({
 				code: event.code,
