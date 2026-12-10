@@ -123,3 +123,23 @@ test("destroys the instance without unloading the name when it was replaced duri
 	t.is(hocuspocus.documents.get("hocuspocus-test"), replacement);
 	t.is(afterUnloadCalls, 0);
 });
+
+test("clears unload tracking when afterUnloadDocument rejects", async (t) => {
+	const hocuspocus = new Hocuspocus({
+		quiet: true,
+		async afterUnloadDocument() {
+			throw new Error("cleanup failed");
+		},
+	});
+
+	const connection = await hocuspocus.openDirectConnection(
+		"hocuspocus-test",
+		{},
+	);
+
+	await t.throwsAsync(() => connection.disconnect(), {
+		message: "cleanup failed",
+	});
+
+	t.false(hocuspocus.unloadingDocuments.has("hocuspocus-test"));
+});
