@@ -178,6 +178,14 @@ export class HocuspocusProvider extends EventEmitter {
 	private _isAttached = false;
 
 	/**
+	 * Whether this provider has answered the server's SyncStep1 with its own
+	 * SyncStep2 on the current connection. Until then no document update is
+	 * sent: the server may lack the items it depends on, and the SyncStep2
+	 * carries every change made before it.
+	 */
+	private hasSentSyncStepTwo = false;
+
+	/**
 	 * Outgoing document updates buffered for the current `flushDelay` window.
 	 */
 	private pendingUpdates: Uint8Array[] = [];
@@ -405,19 +413,33 @@ export class HocuspocusProvider extends EventEmitter {
 			return;
 		}
 
+		if (!this.hasSentSyncStepTwo) {
+			// The SyncStep2 carries this change and its ack settles the count.
+			if (this.unsyncedChanges === 0) {
+				this.incrementUnsyncedChanges();
+			}
+			return;
+		}
+
 		if (!this.batchingEnabled) {
-			this.incrementUnsyncedChanges();
+			// Send first: an unsyncedChanges listener that edits the document must
+			// not get its update out ahead of this one. The ack arrives later.
 			this.send(UpdateMessage, { update, documentName: this.effectiveName });
+			this.incrementUnsyncedChanges();
 			return;
 		}
 
 		// Count one outstanding change per batch: the server acks once per
 		// merged message, so incrementing per buffered update would never balance.
-		if (this.pendingUpdates.length === 0) {
+		// Buffer first: an unsyncedChanges listener that edits the document must
+		// find this batch already started.
+		const startsBatch = this.pendingUpdates.length === 0;
+		this.pendingUpdates.push(update);
+
+		if (startsBatch) {
 			this.incrementUnsyncedChanges();
 		}
 
-		this.pendingUpdates.push(update);
 		this.scheduleFlush();
 	}
 
@@ -587,6 +609,7 @@ export class HocuspocusProvider extends EventEmitter {
 	}
 
 	startSync() {
+		this.hasSentSyncStepTwo = false;
 		this.resetUnsyncedChanges();
 
 		this.send(SyncStepOneMessage, {
@@ -626,9 +649,33 @@ export class HocuspocusProvider extends EventEmitter {
 		new MessageReceiver(message).apply(this, true);
 	}
 
+	/**
+	 * Called once this provider has sent its SyncStep2 on the current
+	 * connection. Document updates are sent from now on.
+	 *
+	 * `sentState` is the document the SyncStep2 was encoded from. Changes
+	 * made while it was being sent are not in it, so they go out as an update.
+	 */
+	syncStepTwoSent(sentState: Y.Snapshot) {
+		this.hasSentSyncStepTwo = true;
+
+		if (!Y.equalSnapshots(sentState, Y.snapshot(this.document))) {
+			this.documentUpdateHandler(
+				Y.encodeStateAsUpdate(this.document, Y.encodeStateVector(sentState.sv)),
+				null,
+			);
+		}
+	}
+
 	onClose() {
 		this.isAuthenticated = false;
 		this.synced = false;
+		this.hasSentSyncStepTwo = false;
+
+		// The next connection's SyncStep2 carries these changes.
+		this.configuration.websocketProvider.removeQueuedUpdates(
+			this.effectiveName,
+		);
 
 		// Drop anything buffered for batching; the reconnect sync handshake will
 		// reconcile these changes from the document via state vectors.
