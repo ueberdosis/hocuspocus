@@ -24,18 +24,22 @@ export const useDebounce = () => {
 		const run = async () => {
 			timers.delete(id);
 
-			if (runningExecutions.has(id)) {
-				// wait for previous execution to finish
-				await runningExecutions.get(id);
+			// wait for previous executions to finish, whether they failed or not;
+			// recheck since another resumed call may have started a new one
+			while (runningExecutions.has(id)) {
+				await runningExecutions.get(id)?.catch(() => {});
 			}
 
-			const execution = func();
+			const execution = Promise.resolve().then(func);
 
 			runningExecutions.set(id, execution);
-			const executionResult = await execution;
-			runningExecutions.delete(id);
-
-			return executionResult;
+			try {
+				return await execution;
+			} finally {
+				if (runningExecutions.get(id) === execution) {
+					runningExecutions.delete(id);
+				}
+			}
 		};
 
 		if (old?.timeout) {
