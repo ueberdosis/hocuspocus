@@ -4,7 +4,6 @@ packages:
   - "tests"
 allowBuilds:
   better-sqlite3: true
-  nx: true
   sharp: true
 minimumReleaseAgeExclude:
   - nanoid@3.3.18
