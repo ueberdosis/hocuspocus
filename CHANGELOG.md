@@ -1,5 +1,9 @@
 # Change Log
 
+> [!NOTE]
+> This file ends with 4.10.0. Later releases are released with [Changesets](CONTRIBUTING.md#how-a-change-gets-released). Find their changes in
+> each package's `CHANGELOG.md` and in the [GitHub releases](https://github.com/ueberdosis/hocuspocus/releases).
+
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
