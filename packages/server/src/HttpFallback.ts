@@ -374,7 +374,7 @@ export class HttpFallback<Context = any> {
 	 * without a response to carry the close event gets it with its next
 	 * request.
 	 */
-	async destroy(): Promise<void> {
+	destroy(): void {
 		this.destroyed = true;
 
 		for (const session of this.sessions.values()) {
