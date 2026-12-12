@@ -257,8 +257,12 @@ export class Server<Context = any> {
 		});
 
 		// A document that is still loading is not counted above, and its hooks
-		// may use what `onDestroy` releases.
-		await Promise.allSettled(this.hocuspocus.loadingDocuments.values());
+		// may use what `onDestroy` releases. A load can also start during the
+		// shutdown, for a direct connection for example, so wait until none is
+		// pending.
+		while (this.hocuspocus.loadingDocuments.size > 0) {
+			await Promise.allSettled(this.hocuspocus.loadingDocuments.values());
+		}
 
 		await this.hocuspocus.hooks("onDestroy", { instance: this.hocuspocus });
 	}

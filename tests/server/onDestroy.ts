@@ -303,3 +303,56 @@ test("destroy waits for a document that is still loading before onDestroy", asyn
 	await destroyed;
 	t.deepEqual(events, ["load started", "load finished", "destroy"]);
 });
+
+test("destroy waits for a document that starts loading during the shutdown before onDestroy", async (t) => {
+	const finishLoading = new Map<string, () => void>();
+	const events: string[] = [];
+	const hocuspocus = await newHocuspocus(t, {
+		async onLoadDocument({ documentName }) {
+			events.push(`${documentName}: load started`);
+			await new Promise<void>((resolve) => {
+				finishLoading.set(documentName, resolve);
+			});
+			events.push(`${documentName}: load finished`);
+		},
+		async onDestroy() {
+			events.push("destroy");
+		},
+	});
+
+	// The shutdown starts during the first load and waits for it.
+	const first = hocuspocus.openDirectConnection("first");
+	await retryableAssertion(t, (t2) =>
+		t2.deepEqual(events, ["first: load started"]),
+	);
+	const destroyed = hocuspocus.server!.destroy();
+	await sleep(100);
+
+	// A direct connection opened now starts a load that was not in progress
+	// when the shutdown began to wait.
+	const second = hocuspocus.openDirectConnection("second");
+	await retryableAssertion(t, (t2) =>
+		t2.deepEqual(events, ["first: load started", "second: load started"]),
+	);
+
+	// The first load ends while the second is pending: no onDestroy yet.
+	finishLoading.get("first")!();
+	await first;
+	await sleep(100);
+	t.deepEqual(events, [
+		"first: load started",
+		"second: load started",
+		"first: load finished",
+	]);
+
+	finishLoading.get("second")!();
+	await second;
+	await destroyed;
+	t.deepEqual(events, [
+		"first: load started",
+		"second: load started",
+		"first: load finished",
+		"second: load finished",
+		"destroy",
+	]);
+});
