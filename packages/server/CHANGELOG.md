@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# 4.10.0 (2026-12-07)
+
+[Compare changes](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0)
+
+
+### Bug Fixes
+
+* **server:** destroy the document and run afterUnloadDocument when afterLoadDocument throws ([#1186](https://github.com/ueberdosis/hocuspocus/issues/1186)) ([c5860d6](https://github.com/ueberdosis/hocuspocus/commit/c5860d669fdeb1b48e6ef2e3efd458ec11603144))
+* **server:** handle rejected onDisconnect hooks ([#1232](https://github.com/ueberdosis/hocuspocus/issues/1232)) ([e4c890a](https://github.com/ueberdosis/hocuspocus/commit/e4c890a4fabe05bfb038f498cf181832b687d7de))
+* **server:** let destroy() finish after a failed store ([#1194](https://github.com/ueberdosis/hocuspocus/issues/1194)) ([4c4ccad](https://github.com/ueberdosis/hocuspocus/commit/4c4ccad2c8a9907d7402257f848f2d18cb714027))
+
+
+
+
+
 # [4.9.0](https://github.com/ueberdosis/hocuspocus/compare/v4.8.0...v4.9.0) (2026-11-20)
 
 

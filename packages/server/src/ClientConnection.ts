@@ -311,10 +311,15 @@ export class ClientConnection<Context = any> {
 				requestParameters: getParameters(hookPayload.request),
 			};
 
-			await this.hooks("onDisconnect", disconnectHookPayload);
-			this.callbacks.onClose.forEach((callback) =>
-				callback(document, disconnectHookPayload),
-			);
+			try {
+				await this.hooks("onDisconnect", disconnectHookPayload);
+			} catch (error: any) {
+				console.error("[onDisconnect]", error?.message ?? error);
+			} finally {
+				this.callbacks.onClose.forEach((callback) =>
+					callback(document, disconnectHookPayload),
+				);
+			}
 		});
 
 		instance.onStatelessCallback(async (payload) => {
