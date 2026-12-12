@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { writeAuthentication } from "@hocuspocus/common";
 import {
-	type Hocuspocus,
 	HttpFallback,
 	type HttpFallbackConfiguration,
 	type ServerConfiguration,
@@ -31,6 +30,9 @@ const newHocuspocus = async (
 	});
 	return Object.assign(hocuspocus, { server });
 };
+
+// What the helpers below take: a test server with its handler attached.
+type Hocuspocus = Awaited<ReturnType<typeof newHocuspocus>>;
 
 // Wire-level MessageType values (mirrors packages/server/src/types.ts).
 const MessageType = {
@@ -73,7 +75,6 @@ const call = (
 	const query = new URLSearchParams(
 		Object.entries(parameters).map(([name, value]) => [name, String(value)]),
 	);
-	// @ts-expect-error The shim above puts it there; a property of Server with the next change.
 	return hocuspocus.server!.httpFallback!.fetch(
 		new Request(`http://hocuspocus.test/?${query}`, { method, ...options }),
 	);
@@ -92,8 +93,7 @@ const openSession = async (
 		method: string,
 		parameters: Parameters,
 		options?: RequestOptions,
-	): Promise<Response> =>
-		call(hocuspocus, method, { ...parameters, hp_sid: sessionId }, options);
+	) => call(hocuspocus, method, { ...parameters, hp_sid: sessionId }, options);
 
 	const response = await request(
 		"GET",
