@@ -95,6 +95,8 @@ export class MessageReceiver {
 		if (applied) {
 			provider.decrementUnsyncedChanges();
 		}
+
+		provider.receiveSyncStatus(applied);
 	}
 
 	private applyAwarenessMessage(provider: HocuspocusProvider) {

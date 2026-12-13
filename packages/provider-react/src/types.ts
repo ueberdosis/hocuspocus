@@ -13,6 +13,7 @@ import type {
 	onStatelessParameters,
 	onStatusParameters,
 	onSyncedParameters,
+	onSyncStatusParameters,
 	onUnsyncedChangesParameters,
 } from "@hocuspocus/provider";
 import type { ReactNode } from "react";
@@ -54,6 +55,7 @@ export interface HocuspocusProviderEvents {
 	disconnect: onDisconnectParameters;
 	status: onStatusParameters;
 	synced: onSyncedParameters;
+	syncStatus: onSyncStatusParameters;
 	unsyncedChanges: onUnsyncedChangesParameters;
 	message: onMessageParameters;
 	outgoingMessage: onOutgoingMessageParameters;
@@ -111,6 +113,7 @@ export interface HocuspocusRoomProps {
 	onDisconnect?: (data: onDisconnectParameters) => void;
 	onStatus?: (data: onStatusParameters) => void;
 	onSynced?: (data: onSyncedParameters) => void;
+	onSyncStatus?: (data: onSyncStatusParameters) => void;
 	onUnsyncedChanges?: (data: onUnsyncedChangesParameters) => void;
 	onMessage?: (data: onMessageParameters) => void;
 	onOutgoingMessage?: (data: onOutgoingMessageParameters) => void;

@@ -31,6 +31,7 @@ import type {
 	onStatelessParameters,
 	onStatusParameters,
 	onSyncedParameters,
+	onSyncStatusParameters,
 	onUnsyncedChangesParameters,
 } from "./types.ts";
 
@@ -122,6 +123,7 @@ export interface CompleteHocuspocusProviderConfiguration {
 	onMessage: (data: onMessageParameters) => void;
 	onOutgoingMessage: (data: onOutgoingMessageParameters) => void;
 	onSynced: (data: onSyncedParameters) => void;
+	onSyncStatus: (data: onSyncStatusParameters) => void;
 	onDisconnect: (data: onDisconnectParameters) => void;
 	onClose: (data: onCloseParameters) => void;
 	onDestroy: () => void;
@@ -153,6 +155,7 @@ export class HocuspocusProvider extends EventEmitter {
 		onMessage: () => null,
 		onOutgoingMessage: () => null,
 		onSynced: () => null,
+		onSyncStatus: () => null,
 		onStatus: () => null,
 		onDisconnect: () => null,
 		onClose: () => null,
@@ -225,6 +228,7 @@ export class HocuspocusProvider extends EventEmitter {
 		this.on("message", this.configuration.onMessage);
 		this.on("outgoingMessage", this.configuration.onOutgoingMessage);
 		this.on("synced", this.configuration.onSynced);
+		this.on("syncStatus", this.configuration.onSyncStatus);
 		this.on("destroy", this.configuration.onDestroy);
 		this.on("awarenessUpdate", this.configuration.onAwarenessUpdate);
 		this.on("awarenessChange", this.configuration.onAwarenessChange);
@@ -515,6 +519,10 @@ export class HocuspocusProvider extends EventEmitter {
 
 	receiveStateless(payload: string) {
 		this.emit("stateless", { payload });
+	}
+
+	receiveSyncStatus(applied: boolean) {
+		this.emit("syncStatus", { applied });
 	}
 
 	// not needed, but provides backward compatibility with e.g. lexical/yjs
