@@ -241,6 +241,60 @@ export class Hocuspocus<Context = any> {
 		});
 	}
 
+	private destroyPromise?: Promise<void>;
+
+	/**
+	 * Shut down: close all connections, store pending changes, wait until all
+	 * documents are unloaded and run the onDestroy hooks.
+	 *
+	 * `Server.destroy()` calls this. When you run Hocuspocus behind your own
+	 * WebSocket server (e.g. Bun or Deno), stop accepting new connections first
+	 * and then call this.
+	 *
+	 * Runs once: later calls return the same promise.
+	 */
+	destroy(): Promise<void> {
+		// Guard against multiple shutdowns (e.g. repeated SIGINT signals).
+		// Subsequent callers await the same in-flight shutdown rather than
+		// re-running close hooks on already-closed resources.
+		this.destroyPromise ??= this.runDestroy();
+
+		return this.destroyPromise;
+	}
+
+	private async runDestroy(): Promise<void> {
+		// From now on, a document whose store fails is unloaded, so the wait
+		// below for all documents to unload can end.
+		this.isShuttingDown = true;
+
+		await new Promise<void>((resolve) => {
+			try {
+				this.configuration.extensions.push({
+					async afterUnloadDocument({ instance }) {
+						if (instance.getDocumentsCount() === 0) resolve();
+					},
+				});
+
+				// Close all existing connections - this will trigger the close hook
+				if (this.getDocumentsCount() === 0) resolve();
+
+				// A document whose last store failed has no connection to close and
+				// no store to flush, so store it once more before it can unload.
+				this.retryFailedStores();
+
+				this.closeConnections();
+
+				// Flush any remaining debounced stores so documents unload
+				// promptly, even when unloadImmediately is false.
+				this.flushPendingStores();
+			} catch (error) {
+				console.error(error);
+			}
+		});
+
+		await this.hooks("onDestroy", { instance: this });
+	}
+
 	/**
 	 * The `handleConnection` method receives incoming WebSocket connections,
 	 * runs all hooks:
