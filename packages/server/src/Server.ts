@@ -232,16 +232,33 @@ export class Server<Context = any> {
 		await new Promise<void>((resolve) => {
 			this.httpServer.close();
 
+			const resolveWhenIdle = () => {
+				if (
+					this.hocuspocus.getDocumentsCount() !== 0 ||
+					this.hocuspocus.loadingDocuments.size !== 0
+				) {
+					return;
+				}
+
+				const unloading = [...this.hocuspocus.unloadingDocuments.values()];
+				if (unloading.length > 0) {
+					void Promise.allSettled(unloading).then(resolveWhenIdle);
+					return;
+				}
+
+				resolve();
+			};
+
 			try {
-				this.configuration.extensions.push({
-					async afterUnloadDocument({ instance }) {
-						if (instance.getDocumentsCount() === 0) resolve();
+				// Run before user unload hooks: if one rejects, hook iteration stops,
+				// while the pending-unload guard still prevents premature completion.
+				this.configuration.extensions.unshift({
+					async afterUnloadDocument() {
+						resolveWhenIdle();
 					},
 				});
 
 				// Close all existing connections - this will trigger the close hook
-				if (this.hocuspocus.getDocumentsCount() === 0) resolve();
-
 				// A document whose last store failed has no connection to close and
 				// no store to flush, so store it once more before it can unload.
 				this.hocuspocus.retryFailedStores();
@@ -251,6 +268,14 @@ export class Server<Context = any> {
 				// Flush any remaining debounced stores so documents unload
 				// promptly, even when unloadImmediately is false.
 				this.hocuspocus.flushPendingStores();
+
+				// createDocument rejects new loads during shutdown, so this snapshot
+				// includes every load that can still be in flight. Let them settle first:
+				// a load that completes for a closed socket is unloaded again, which
+				// resolves through afterUnloadDocument.
+				Promise.allSettled(this.hocuspocus.loadingDocuments.values()).then(
+					resolveWhenIdle,
+				);
 			} catch (error) {
 				console.error(error);
 			}

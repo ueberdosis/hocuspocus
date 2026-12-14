@@ -81,8 +81,6 @@ export class Connection<Context = any> {
 		this.providerVersion = providerVersion ?? null;
 
 		this.document.addConnection(this);
-
-		this.sendCurrentAwareness();
 	}
 
 	/**
@@ -225,7 +223,7 @@ export class Connection<Context = any> {
 	 * Send the current document awareness to the client, if any
 	 * @private
 	 */
-	private sendCurrentAwareness(): void {
+	sendCurrentAwareness(): void {
 		if (!this.document.hasAwarenessStates()) {
 			return;
 		}

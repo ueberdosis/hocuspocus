@@ -2,6 +2,7 @@ import { TiptapTransformer } from "@hocuspocus/transformer";
 import test from "ava";
 import * as Y from "yjs";
 import { newHocuspocus, newHocuspocusProvider, sleep } from "../utils/index.ts";
+import { retryableAssertion } from "../utils/retryableAssertion.ts";
 
 test("rejects empty document name via direct connection", async (t) => {
 	const server = await newHocuspocus(t);
@@ -299,8 +300,9 @@ test("does not unload document if an earlierly started onStoreDocument is still 
 	t.is(server.getConnectionsCount(), 1);
 
 	// Wait for the debounced onStoreDocument to start
-	await sleep(110);
-	t.is(onStoreDocumentStarted, 1);
+	await retryableAssertion(t, (tt) => {
+		tt.is(onStoreDocumentStarted, 1);
+	});
 	t.is(onStoreDocumentFinished, 0);
 
 	// Open direct connection to prevent document from being unloaded
