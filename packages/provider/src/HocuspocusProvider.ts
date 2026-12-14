@@ -35,18 +35,36 @@ import type {
 } from "./types.ts";
 import { WebSocketStatus } from "./types.ts";
 
+/**
+ * Options of the socket that the provider creates for you when you pass a `url`.
+ * They are handed to the new `HocuspocusProviderWebsocket` as they are.
+ */
+type ManagedWebsocketConfiguration = Partial<
+	Pick<
+		CompleteHocuspocusProviderWebsocketConfiguration,
+		| "preserveTrailingSlash"
+		| "WebSocketPolyfill"
+		| "messageReconnectTimeout"
+		| "delay"
+		| "initialDelay"
+		| "factor"
+		| "maxAttempts"
+		| "minDelay"
+		| "maxDelay"
+		| "jitter"
+		| "timeout"
+		| "handleTimeout"
+		| "onMaxAttemptsFailed"
+	>
+>;
+
 export type HocuspocusProviderConfiguration = Required<
 	Pick<CompleteHocuspocusProviderConfiguration, "name">
 > &
 	Partial<CompleteHocuspocusProviderConfiguration> &
 	(
 		| (Required<Pick<CompleteHocuspocusProviderWebsocketConfiguration, "url">> &
-				Partial<
-					Pick<
-						CompleteHocuspocusProviderWebsocketConfiguration,
-						"preserveTrailingSlash"
-					>
-				>)
+				ManagedWebsocketConfiguration)
 		| Required<
 				Pick<CompleteHocuspocusProviderConfiguration, "websocketProvider">
 		  >
