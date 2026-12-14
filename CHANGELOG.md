@@ -12,7 +12,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Bug Fixes
 
-* **extension-throttle:** skip empty IP and take first x-forwarded-for hop ([#1230](https://github.com/ueberdosis/hocuspocus/issues/1230)) ([722cad4](https://github.com/ueberdosis/hocuspocus/commit/722cad4a3bb12f10d36f8dce19f07fec26d05ac1)), closes [#1227](https://github.com/ueberdosis/hocuspocus/issues/1227)
+* **extension-throttle:** skip connections without a client IP instead of throttling them under one shared key, and add a `getIp` option ([#1230](https://github.com/ueberdosis/hocuspocus/issues/1230)) ([722cad4](https://github.com/ueberdosis/hocuspocus/commit/722cad4a3bb12f10d36f8dce19f07fec26d05ac1)), closes [#1227](https://github.com/ueberdosis/hocuspocus/issues/1227)
 * **provider:** don't detach the provider that replaced a failed one ([#1243](https://github.com/ueberdosis/hocuspocus/issues/1243)) ([97d9095](https://github.com/ueberdosis/hocuspocus/commit/97d909558dd2119ed65e1f72172f8b430d2403d2))
 * resolve open dependency vulnerabilities (pnpm audit) ([#1238](https://github.com/ueberdosis/hocuspocus/issues/1238)) ([fd28183](https://github.com/ueberdosis/hocuspocus/commit/fd281831495a9eff8360d49b6ee44e3b655824d7))
 * **server:** destroy the document and run afterUnloadDocument when afterLoadDocument throws ([#1186](https://github.com/ueberdosis/hocuspocus/issues/1186)) ([c5860d6](https://github.com/ueberdosis/hocuspocus/commit/c5860d669fdeb1b48e6ef2e3efd458ec11603144))

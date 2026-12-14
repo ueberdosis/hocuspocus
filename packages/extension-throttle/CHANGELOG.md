@@ -10,7 +10,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Bug Fixes
 
-* **extension-throttle:** skip empty IP and take first x-forwarded-for hop ([#1230](https://github.com/ueberdosis/hocuspocus/issues/1230)) ([722cad4](https://github.com/ueberdosis/hocuspocus/commit/722cad4a3bb12f10d36f8dce19f07fec26d05ac1)), closes [#1227](https://github.com/ueberdosis/hocuspocus/issues/1227)
+* **extension-throttle:** skip connections without a client IP instead of throttling them under one shared key, and add a `getIp` option ([#1230](https://github.com/ueberdosis/hocuspocus/issues/1230)) ([722cad4](https://github.com/ueberdosis/hocuspocus/commit/722cad4a3bb12f10d36f8dce19f07fec26d05ac1)), closes [#1227](https://github.com/ueberdosis/hocuspocus/issues/1227)
 
 
 
