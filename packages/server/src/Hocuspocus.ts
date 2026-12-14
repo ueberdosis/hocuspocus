@@ -251,6 +251,9 @@ export class Hocuspocus<Context = any> {
 	 * WebSocket server (e.g. Bun or Deno), stop accepting new connections first
 	 * and then call this.
 	 *
+	 * Direct connections (`openDirectConnection()`) are not closed: call
+	 * `disconnect()` on each of them first, or this waits until you do.
+	 *
 	 * Runs once: later calls return the same promise.
 	 */
 	destroy(): Promise<void> {
