@@ -225,38 +225,11 @@ export class Server<Context = any> {
 	}
 
 	private async runDestroy(): Promise<void> {
-		// From now on, a document whose store fails is unloaded, so the wait
-		// below for all documents to unload can end.
-		this.hocuspocus.isShuttingDown = true;
+		// Stop accepting new connections, then close the open ones, store and
+		// unload all documents and run onDestroy.
+		this.httpServer.close();
 
-		await new Promise<void>((resolve) => {
-			this.httpServer.close();
-
-			try {
-				this.configuration.extensions.push({
-					async afterUnloadDocument({ instance }) {
-						if (instance.getDocumentsCount() === 0) resolve();
-					},
-				});
-
-				// Close all existing connections - this will trigger the close hook
-				if (this.hocuspocus.getDocumentsCount() === 0) resolve();
-
-				// A document whose last store failed has no connection to close and
-				// no store to flush, so store it once more before it can unload.
-				this.hocuspocus.retryFailedStores();
-
-				this.hocuspocus.closeConnections();
-
-				// Flush any remaining debounced stores so documents unload
-				// promptly, even when unloadImmediately is false.
-				this.hocuspocus.flushPendingStores();
-			} catch (error) {
-				console.error(error);
-			}
-		});
-
-		await this.hocuspocus.hooks("onDestroy", { instance: this.hocuspocus });
+		await this.hocuspocus.destroy();
 	}
 
 	get URL(): string {
