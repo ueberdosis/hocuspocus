@@ -405,12 +405,6 @@ export class ClientConnection<Context = any> {
 		);
 		const connection = this.createConnection(this.websocket, document, hookPayload, sessionId, hookPayload.providerVersion);
 
-		// A load hook changed `connectionConfig.readOnly` after the client was
-		// told its scope, so tell it again.
-		if (connection.readOnly !== authenticatedReadOnly) {
-			connection.sendScope();
-		}
-
 		connection.onClose((document, event) => {
 			delete this.hookPayloads[rawKey];
 			delete this.documentConnections[rawKey];
@@ -445,6 +439,12 @@ export class ClientConnection<Context = any> {
 		});
 
 		this.documentConnections[rawKey] = connection;
+
+		// A load hook changed `connectionConfig.readOnly` after the client was
+		// told its scope, so tell it again.
+		if (connection.readOnly !== authenticatedReadOnly) {
+			connection.sendScope();
+		}
 
 		// If the WebSocket has already disconnected (wow, that was fast) – then
 		// immediately call close to cleanup the connection and document in memory.
