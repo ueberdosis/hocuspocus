@@ -393,6 +393,7 @@ export class ClientConnection<Context = any> {
 		documentName: string,
 		sessionId: string | null,
 		hookPayload: HookPayload<Context>,
+		authenticatedReadOnly: boolean,
 	) => {
 		// If no hook interrupts, create a document and connection
 		const document = await this.documentProvider.createDocument(
@@ -403,6 +404,12 @@ export class ClientConnection<Context = any> {
 			hookPayload.context,
 		);
 		const connection = this.createConnection(this.websocket, document, hookPayload, sessionId, hookPayload.providerVersion);
+
+		// A load hook changed `connectionConfig.readOnly` after the client was
+		// told its scope, so tell it again.
+		if (connection.readOnly !== authenticatedReadOnly) {
+			connection.sendScope();
+		}
 
 		connection.onClose((document, event) => {
 			delete this.hookPayloads[rawKey];
@@ -579,6 +586,7 @@ export class ClientConnection<Context = any> {
 				}
 
 				// Let the client know that authentication was successful.
+				const authenticatedReadOnly = hookPayload.connectionConfig.readOnly;
 				const message = new OutgoingMessage(responseAddress).writeAuthenticated(
 					hookPayload.connectionConfig.readOnly,
 				);
@@ -586,7 +594,7 @@ export class ClientConnection<Context = any> {
 				this.websocket.send(message.toUint8Array());
 
 				// Time to actually establish the connection.
-				await this.setUpNewConnection(rawKey, documentName, sessionId, hookPayload);
+				await this.setUpNewConnection(rawKey, documentName, sessionId, hookPayload, authenticatedReadOnly);
 			} catch (err: any) {
 				// Same as above: a closed connection has nobody to tell, and its
 				// state is already gone.
