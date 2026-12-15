@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 4.11.0
+
+### Patch Changes
+
+- a84d189: Allow the socket options `maxAttempts`, `delay`, `initialDelay`, `factor`, `minDelay`, `maxDelay`, `jitter`, `timeout`, `handleTimeout`, `messageReconnectTimeout`, `WebSocketPolyfill` and `onMaxAttemptsFailed` in the `HocuspocusProvider` configuration when you pass a `url`. They were already passed on to the socket the provider creates, but TypeScript rejected them.
+- @hocuspocus/common@4.11.0
+
 # 4.10.0 (2026-12-07)
 
 [Compare changes](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0)
