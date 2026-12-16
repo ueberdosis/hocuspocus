@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 4.11.0
+
+### Minor Changes
+
+- 75cb25f: Add `Hocuspocus.destroy()`, which closes all connections, stores pending changes, waits until all documents are unloaded and runs the `onDestroy` hooks. `Server.destroy()` now uses it, so Hocuspocus behind your own WebSocket server (e.g. Bun or Deno) shuts down the same way as `Server` (#1228).
+
+### Patch Changes
+
+- 80f17f3: Fix the debouncer getting stuck for a document after a debounced function threw, which blocked every later run for that id.
+- @hocuspocus/common@4.11.0
+
 # 4.10.0 (2026-12-07)
 
 [Compare changes](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0)

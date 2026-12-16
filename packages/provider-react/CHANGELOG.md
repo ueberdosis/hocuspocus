@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 4.11.0
+
+### Patch Changes
+
+- Updated dependencies [a84d189]
+  - @hocuspocus/provider@4.11.0
+
 # 4.10.0 (2026-12-07)
 
 [Compare changes](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0)

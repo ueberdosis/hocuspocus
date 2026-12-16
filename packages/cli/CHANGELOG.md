@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 4.11.0
+
+### Patch Changes
+
+- Updated dependencies [80f17f3]
+- Updated dependencies [75cb25f]
+  - @hocuspocus/server@4.11.0
+  - @hocuspocus/extension-logger@4.11.0
+  - @hocuspocus/extension-s3@4.11.0
+  - @hocuspocus/extension-sqlite@4.11.0
+  - @hocuspocus/extension-webhook@4.11.0
+
 # 4.10.0 (2026-12-07)
 
 [Compare changes](https://github.com/ueberdosis/hocuspocus/compare/v4.9.0...v4.10.0)
