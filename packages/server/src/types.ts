@@ -129,6 +129,11 @@ export interface Extension<Context = any> {
 	afterStoreDocument?(data: afterStoreDocumentPayload<Context>): Promise<any>;
 	onAwarenessUpdate?(data: onAwarenessUpdatePayload<Context>): Promise<any>;
 	onRequest?(data: onRequestPayload): Promise<any>;
+	/**
+	 * Fired when an established document connection closes. A failure during the initial
+	 * document load can prevent that connection from being created, so this hook is not a
+	 * guaranteed cleanup counterpart to a successful onAuthenticate call in that path.
+	 */
 	onDisconnect?(data: onDisconnectPayload<Context>): Promise<any>;
 	beforeUnloadDocument?(data: beforeUnloadDocumentPayload): Promise<any>;
 	afterUnloadDocument?(data: afterUnloadDocumentPayload): Promise<any>;
