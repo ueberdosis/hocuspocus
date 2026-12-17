@@ -117,19 +117,21 @@ jobs:
           fi
           # The commit changed the version and the publish step succeeded, so every public package must be on npm. Retry because
           # the registry can lag right after publishing, then fail instead of silently leaving the release missing.
+          # For v4.11.0 the last package showed up 4.5 minutes after `changeset publish` finished, and the registry CDN caches
+          # package documents for another 5 minutes, so wait up to 15 minutes. --prefer-online skips npm's local cache, which
+          # still holds the documents the "Check for versions" step fetched before publishing.
+          deadline=$((SECONDS + 900))
           for manifest in packages/*/package.json; do
             name="$(node -p "const p = require('./$manifest'); p.private ? '' : p.name")"
             [ -n "$name" ] || continue
-            for attempt in 1 2 3 4 5; do
-              found="$(npm view "$name@$version" version 2>&1)" || true
-              [ "$found" = "$version" ] && break
-              if [ "$attempt" = 5 ]; then
+            until found="$(npm view --prefer-online "$name@$version" version 2>&1)" && [ "$found" = "$version" ]; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
                 echo "$found"
                 echo "::error::Could not verify $name@$version on npm, so release v$version was not created. Re-run this workflow once it is on npm."
                 exit 1
               fi
-              echo "$name@$version not verified on npm yet (attempt $attempt of 5), retrying in 15 seconds."
-              sleep 15
+              echo "$name@$version not on npm yet, retrying in 20 seconds."
+              sleep 20
             done
           done
           prerelease=()
