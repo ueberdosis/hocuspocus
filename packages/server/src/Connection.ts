@@ -192,6 +192,26 @@ export class Connection<Context = any> {
 	}
 
 	/**
+	 * Change the read-only state of this connection and tell the client
+	 * about its new scope.
+	 */
+	public setReadOnly(readOnly: boolean): void {
+		this.readOnly = readOnly;
+		this.sendScope();
+	}
+
+	/**
+	 * Send the current scope (`readonly` or `read-write`) to the client
+	 */
+	sendScope(): void {
+		const message = new OutgoingMessage(this.messageAddress).writeAuthenticated(
+			this.readOnly,
+		);
+
+		this.send(message.toUint8Array());
+	}
+
+	/**
 	 * Request current token from the client
 	 */
 	public requestToken(): void {
