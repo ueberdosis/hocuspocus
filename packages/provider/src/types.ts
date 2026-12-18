@@ -90,6 +90,10 @@ export type onSyncedParameters = {
 	state: boolean;
 };
 
+export type onSyncStatusParameters = {
+	applied: boolean;
+};
+
 export type onUnsyncedChangesParameters = {
 	number: number;
 };
