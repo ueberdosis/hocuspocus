@@ -52,6 +52,10 @@ For help, discussion about best practices, or any other conversation:
 
 [Join the Tiptap Discord Server](https://discord.gg/WtJ49jGshW)
 
+### Community extensions
+
+- [beat-hocuspocus](https://github.com/psrockstar098/beat-erlang/tree/main/integrations/hocuspocus) — Scales Hocuspocus with one BEAT server instead of Redis + database: pub/sub relay, store lock, and chunked KV persistence.
+
 ## Sponsors 💖
 <table>
   <tr>
