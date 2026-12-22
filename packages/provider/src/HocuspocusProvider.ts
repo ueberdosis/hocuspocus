@@ -208,6 +208,13 @@ export class HocuspocusProvider extends EventEmitter {
 	private flushTimeout: ReturnType<typeof setTimeout> | null = null;
 
 	/**
+	 * The local awareness state that `pageHide` removed. A page that comes back
+	 * from the back/forward cache is still alive and announces it again on
+	 * `pageshow`.
+	 */
+	private awarenessStateBeforePageHide: { [key: string]: any } | null = null;
+
+	/**
 	 * Unique session identifier for this provider instance.
 	 * Used for multiplexing multiple providers with the same document name on a single WebSocket.
 	 */
@@ -291,6 +298,8 @@ export class HocuspocusProvider extends EventEmitter {
 
 	boundPageHide = this.pageHide.bind(this);
 
+	boundPageShow = this.pageShow.bind(this);
+
 	boundOnOpen = this.onOpen.bind(this);
 
 	boundOnClose = this.onClose.bind(this);
@@ -367,6 +376,15 @@ export class HocuspocusProvider extends EventEmitter {
 
 	pageHide() {
 		if (this.awareness) {
+			// Removing the state tells the other clients that this user left.
+			// Keep a copy: a page that is only stored in the back/forward cache
+			// comes back later and should be visible again. Several providers can
+			// share one awareness, so never overwrite the copy with nothing.
+			const localState = this.awareness.getLocalState();
+			if (localState !== null) {
+				this.awarenessStateBeforePageHide = localState;
+			}
+
 			removeAwarenessStates(
 				this.awareness,
 				[this.document.clientID],
@@ -379,12 +397,35 @@ export class HocuspocusProvider extends EventEmitter {
 		this.flushPendingUpdates();
 	}
 
+	pageShow(event: PageTransitionEvent) {
+		const savedState = this.awarenessStateBeforePageHide;
+		this.awarenessStateBeforePageHide = null;
+
+		// `persisted` is only true when the page was restored from the
+		// back/forward cache. A regular page load starts from scratch.
+		if (
+			!event.persisted ||
+			!this.awareness ||
+			savedState === null ||
+			this.awareness.getLocalState() !== null
+		) {
+			return;
+		}
+
+		this.awareness.setLocalState(savedState);
+
+		// Send the restored state right away instead of waiting for the next
+		// flush window.
+		this.flushPendingUpdates();
+	}
+
 	registerEventListeners() {
 		if (typeof window === "undefined" || !("addEventListener" in window)) {
 			return;
 		}
 
 		window.addEventListener("pagehide", this.boundPageHide);
+		window.addEventListener("pageshow", this.boundPageShow);
 	}
 
 	sendStateless(payload: string) {
@@ -705,6 +746,7 @@ export class HocuspocusProvider extends EventEmitter {
 		}
 
 		window.removeEventListener("pagehide", this.boundPageHide);
+		window.removeEventListener("pageshow", this.boundPageShow);
 	}
 
 	detach() {
