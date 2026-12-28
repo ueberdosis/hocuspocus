@@ -168,7 +168,7 @@ export class Webhook implements Extension {
 			});
 
 			const document = response.data;
-			if (!document) return;
+			if (!document || typeof document !== "object") return;
 
 			// eslint-disable-next-line guard-for-in,no-restricted-syntax
 			for (const fieldName in document) {
