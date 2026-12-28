@@ -65,7 +65,6 @@ export const cli = meow(
 			},
 			s3Region: {
 				type: "string",
-				default: "us-east-1",
 			},
 			s3Prefix: {
 				type: "string",
