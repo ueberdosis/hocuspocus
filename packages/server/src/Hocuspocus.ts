@@ -208,14 +208,17 @@ export class Hocuspocus<Context = any> {
 	 */
 	retryFailedStores() {
 		this.failedStores.forEach((_hookPayload, documentName) => {
-			this.retryFailedStore(documentName);
+			this.retryFailedStore(documentName, true);
 		});
 	}
 
 	/**
 	 * Returns whether a store was started.
 	 */
-	private retryFailedStore(documentName: string): boolean {
+	private retryFailedStore(
+		documentName: string,
+		immediately: boolean,
+	): boolean {
 		const hookPayload = this.failedStores.get(documentName);
 		const document = this.documents.get(documentName);
 		if (
@@ -228,7 +231,11 @@ export class Hocuspocus<Context = any> {
 		}
 
 		// The payload may come from an older instance of this name: store the registered one.
-		this.storeDocumentHooks(document, { ...hookPayload, document }, true);
+		this.storeDocumentHooks(
+			document,
+			{ ...hookPayload, document },
+			immediately,
+		);
 
 		return true;
 	}
@@ -364,7 +371,12 @@ export class Hocuspocus<Context = any> {
 					if (this.configuration.unloadImmediately) {
 						this.debouncer.executeNow(`onStoreDocument-${document.name}`);
 					}
-				} else if (!this.retryFailedStore(document.name)) {
+				} else if (
+					!this.retryFailedStore(
+						document.name,
+						this.configuration.unloadImmediately,
+					)
+				) {
 					// Nothing is left to store: remove document from memory immediately.
 					// After a failed store, the retry unloads it once it succeeds.
 					this.unloadDocument(document);

@@ -67,6 +67,34 @@ test("keeps the document in memory when the store fails again after the last cli
 	);
 });
 
+test("with unloadImmediately: false, the store after the last client left respects debounce", async (t) => {
+	const stores: unknown[][] = [];
+	let storageIsAvailable = false;
+
+	const server = await newHocuspocus(t, {
+		debounce: 500,
+		unloadImmediately: false,
+		async onStoreDocument({ document }) {
+			if (!storageIsAvailable) throw new Error("storage is unavailable");
+
+			stores.push(document.getArray("foo").toArray());
+		},
+	});
+
+	const provider = await editUntilStoreFailed(t, server);
+
+	storageIsAvailable = true;
+	provider.configuration.websocketProvider.destroy();
+	await retryableAssertion(t, (tt) =>
+		tt.is(server.documents.get("hocuspocus-test")?.getConnectionsCount(), 0),
+	);
+	await sleep(100);
+	t.deepEqual(stores, []);
+
+	await retryableAssertion(t, (tt) => tt.is(server.getDocumentsCount(), 0));
+	t.deepEqual(stores, [["bar"]]);
+});
+
 test("destroy stores a document whose store failed while a client is connected", async (t) => {
 	const stores: unknown[][] = [];
 	let storageIsAvailable = false;
