@@ -92,7 +92,11 @@ export class DirectConnection<Context = any>
 					requestParameters: new URLSearchParams(),
 				});
 
-				if (unloadImmediately) {
+				// A document whose store failed stays in memory to avoid data loss.
+				if (
+					unloadImmediately &&
+					!this.instance.failedStores.has(this.document.name)
+				) {
 					await this.instance.unloadDocument(this.document);
 				}
 			}
