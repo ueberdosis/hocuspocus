@@ -119,6 +119,31 @@ test("destroy stores a document whose store failed while a client is connected",
 	t.deepEqual(stores, [["bar"]]);
 });
 
+test("with unloadImmediately: false, destroy doesn't wait for debounce to store again", async (t) => {
+	t.timeout(5000);
+	const stores: unknown[][] = [];
+	let storageIsAvailable = false;
+
+	const server = await newHocuspocus(t, {
+		debounce: 50,
+		unloadImmediately: false,
+		async onStoreDocument({ document }) {
+			if (!storageIsAvailable) throw new Error("storage is unavailable");
+
+			stores.push(document.getArray("foo").toArray());
+		},
+	});
+
+	await editUntilStoreFailed(t, server);
+
+	storageIsAvailable = true;
+	server.configuration.debounce = 60_000;
+	server.configuration.maxDebounce = 60_000;
+	await server.server!.destroy();
+
+	t.deepEqual(stores, [["bar"]]);
+});
+
 test("keeps the document in memory when the store of a closing direct connection fails", async (t) => {
 	const stores: unknown[][] = [];
 	let storageIsAvailable = false;

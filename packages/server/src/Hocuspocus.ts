@@ -374,7 +374,7 @@ export class Hocuspocus<Context = any> {
 				} else if (
 					!this.retryFailedStore(
 						document.name,
-						this.configuration.unloadImmediately,
+						this.configuration.unloadImmediately || this.isShuttingDown,
 					)
 				) {
 					// Nothing is left to store: remove document from memory immediately.
