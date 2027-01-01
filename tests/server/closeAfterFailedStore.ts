@@ -86,7 +86,10 @@ test("with unloadImmediately: false, the store after the last client left respec
 	storageIsAvailable = true;
 	provider.configuration.websocketProvider.destroy();
 	await retryableAssertion(t, (tt) =>
-		tt.is(server.documents.get("hocuspocus-test")?.getConnectionsCount(), 0),
+		tt.is(
+			server.documents.get("hocuspocus-test")?.getConnectionsCount() ?? 0,
+			0,
+		),
 	);
 	await sleep(100);
 	t.deepEqual(stores, []);
